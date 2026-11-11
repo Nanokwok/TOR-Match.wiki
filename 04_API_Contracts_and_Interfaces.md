@@ -29,10 +29,10 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/tors` | List published TORs with filters (see §3.1); qualification is computed per TOR for the caller's company when authenticated. | Optional Auth |
-| `GET` | `/api/tors/departments` | List distinct government departments with localized counts. | Public |
-| `GET` | `/api/tors/local-offices` | List distinct government offices/districts. | Public |
+| `GET` | `/api/tors/departments` | Returns a sorted array of the distinct `{ en, th }` department names found in `tors` (no counts). | Public |
+| `GET` | `/api/tors/local-offices` | Returns a sorted array of the distinct `{ en, th }` local-office names found in `tors`. | Public |
 | `GET` | `/api/tors/:id` | Fetch a single published TOR by ID; qualification is computed on each request. | Optional Auth |
-| `GET` | `/api/tors/:id/qualification` | Detailed qualification breakdown for authenticated user's company. | Authenticated (`User`) |
+| `GET` | `/api/tors/:id/qualification` | Returns the qualification result (`matchCompanyToTor`) for the caller's company; without a company profile it returns `profileSetup: false` rather than an error. | Authenticated (`User`) |
 | `GET` | `/api/tors/:id/self-check` | Returns `{ entries }` saved by the caller's company for this TOR. Requires a company profile. | Authenticated (`User`) |
 | `PUT` | `/api/tors/:id/self-check` | Replace the company's whole answer set for this TOR (body `{ entries: [{ requirementId, answer, note? }] }`); the server computes each fingerprint and rejects unknown requirement ids with `400`. Requires a company profile. | Authenticated (`User`) |
 
@@ -43,7 +43,7 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 | `GET` | `/api/companies/me` | Fetch company profile for the authenticated owner. | Authenticated (`User`) |
 | `PUT` | `/api/companies/me` | Upsert company profile (financials, certs, projects, tech stack). | Authenticated (`User`) |
 | `GET` | `/api/companies/admin/stats` | Retrieve aggregate compliance and registration statistics across all companies. | Admin Only |
-| `GET` | `/api/companies/admin` | List all registered companies with compliance summaries. | Admin Only |
+| `GET` | `/api/companies/admin` | List companies; returns `{ items, page, limit, total }`. | Admin Only |
 | `GET` | `/api/companies/admin/:id` | Detailed administrative view of a specific company. | Admin Only |
 | `PATCH` | `/api/companies/admin/:id/status` | Update company review status (`active`, `pending`, `suspended`). | Admin Only |
 
@@ -62,10 +62,10 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/notifications` | List the user's in-app notifications as an array (categories: `match`, `high-budget`, `deal-breaker`, `deadline`, `system`). | Authenticated (`User`) |
-| `PATCH` | `/api/notifications/:id/read` | Mark a specific notification as read. | Authenticated (`User`) |
-| `PATCH` | `/api/notifications/read-all` | Mark all notifications for the user as read. | Authenticated (`User`) |
-| `DELETE` | `/api/notifications/:id` | Delete a specific notification. | Authenticated (`User`) |
+| `GET` | `/api/notifications` | List the user's in-app notifications (those not marked email-only), newest first, as a plain array (categories: `match`, `high-budget`, `deal-breaker`, `deadline`, `system`). | Authenticated (`User`) |
+| `PATCH` | `/api/notifications/:id/read` | Mark one notification as read; returns the updated notification (`404` if it is not the caller's). | Authenticated (`User`) |
+| `PATCH` | `/api/notifications/read-all` | Mark all of the user's notifications as read; `204`. | Authenticated (`User`) |
+| `DELETE` | `/api/notifications/:id` | Delete one notification; `204`. | Authenticated (`User`) |
 | `GET` | `/api/notification-settings` | Fetch user notification channels and digest schedule preferences. | Authenticated (`User`) |
 | `PUT` | `/api/notification-settings` | Update alert preferences (instant email toggles, digest times). | Authenticated (`User`) |
 
@@ -98,7 +98,7 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 - `detail`: a JSON string of extra filters (`projectScales`, `durationPresets`, `budgetMinThb`/`budgetMaxThb`, `procurementMethods`, `deadlinePreset`, `deadlineFrom`/`deadlineTo`, `fiscalYear`, `localOffices`, `softwareOnly`); `400` if it is not valid.
 - `page` / `pageSize`: optional. **Without them the whole filtered list is returned as `{ items, total }`.** With them the response also has `page`, `pageSize` and `totalPages`; the default `pageSize` is 10 and the maximum is 50. All filtering runs in the API process before the page is cut.
 
-**Response `200 OK`** (abridged: each item also carries the other TOR fields, and each qualification row also has `keyLabel`, `reason`, `profileField` and similar fields; this example uses `page`/`pageSize`, so it also has `totalPages`):
+**Response `200 OK`** (all values below are made up for illustration; abridged: each item also carries the other TOR fields, and each qualification row also has `keyLabel`, `reason`, `profileField` and similar fields; this example uses `page`/`pageSize`, so it also has `totalPages`):
 ```json
 {
   "items": [
@@ -215,7 +215,7 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 ### 3.3 `POST /api/auth/login` (Authentication)
 
-**Request Body:**
+**Request Body** (illustrative values):
 ```json
 {
   "email": "contractor@techagency.co.th",

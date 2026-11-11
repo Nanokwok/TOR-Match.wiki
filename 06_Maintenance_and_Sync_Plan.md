@@ -4,7 +4,7 @@ As an undergraduate software engineering course project, documentation maintenan
 
 ### 1.1 Team Members & Primary Ownership Domains
 
-_The areas below are as stated by the team; they are not derived from the repository. Commit history shows all three members contributing across both packages._
+_The areas below are as stated by the team; they are not derived from the repository. Commit history is mixed: for example `qualification.service.ts` has one commit from each of the three members, and `workspace.service.ts` several from two of them._
 
 1. **Thitirat Somsupangsri (`Thitirat`)**
    - **Primary Domain:** Document Flow Architecture & Pipeline Routing (Designed the classification workflow: categorizing incoming procurement document types and determining processing/extraction paths).
@@ -61,9 +61,10 @@ flowchart LR
 
 Tests that need MongoDB (`auth-api.db.test.ts`, `digest.db.test.ts`) use `mongodb-memory-server` through `backend/tests/helpers/memory-db.ts`.
 
-Two tests act as drift checks between code and schemas:
-1. `backend/tests/qualification-keys.test.ts` checks that the keys in `QUALIFICATION_KEYS`, `QUALIFICATION_TAXONOMY` and `qualificationCriteriaSchema` stay in step.
-2. `backend/tests/extract-schema.test.ts` renders `extractionSchema` with `z.toJSONSchema` and checks it is usable as a structured-output schema for Gemini.
+Some tests act as drift checks between code and schemas:
+1. `backend/tests/qualification-taxonomy.test.ts` checks that every `QUALIFICATION_KEYS` entry has a taxonomy entry with both locales, that every criteria type is a key and every key a criteria type, and that every profile field named in the taxonomy is a real path on the `Company` model.
+2. `backend/tests/extract-schema.test.ts` renders `extractionSchema` with `z.toJSONSchema` and checks that the result is an object schema with the main fields (it does not call Gemini), and that the certification ids the model may emit match `CERTIFICATION_IDS`.
+3. `backend/tests/qualification-keys.test.ts` checks that Thai requirement wording is classified to the right key (for example, net worth is not read as registered capital).
 
 ### 2.3 Documentation drift
 

@@ -1,6 +1,6 @@
 ## 1. Storage Strategy & Technical Rationale
 
-TOR-Match utilizes **MongoDB Atlas** managed by the **Mongoose ODM** as its primary persistence engine. The data workload is characterized by deeply nested, semi-structured, bilingual government documents, evolving qualification schemas, and distributed state tracking.
+TOR-Match utilizes **MongoDB Atlas** managed by the **Mongoose ODM** as its primary persistence engine. The data consists of nested, bilingual TOR documents and qualification schemas that changed during development.
 
 ### 1.1 Why MongoDB Fits the Workload Over Relational SQL
 1. **Bilingual Nested Data Structures:** The main user-facing attributes (`title`, `department`, `localOffice`, `summary`, `deliverables`, `requirement`, `torCriteria`) hold `{ en, th }` pairs through `localizedTextSchema` / `localizedListSchema`, and the keyword search matches both languages.
@@ -129,9 +129,9 @@ The shared fields (`torContentFields`) represent the core procurement intelligen
 | Field Name | Type | Constraints & Defaults | Description & Domain Role |
 | :--- | :--- | :--- | :--- |
 | `announcementNo` | `String` | `required: true, unique: true` | Official government project identifier (เลขที่โครงการ). Acts as the natural business key across feeds and seed data. |
-| `department.en` / `.th` | `String` | `required: true` | Publishing government agency. Index on `department.en: 1` powers browse filters. |
-| `budgetBaht` | `Number` | `required: true` | Total procurement allocation in THB. Evaluated in project scale classification. |
-| `status` | `String` | Enum, `index: true`, default: `"open"` | One of `draft`, `open`, `closing-soon`, `closed`, `awarded`, `cancelled`, `changed`, `winner-cancelled`, `winner-revised`. Set from the announcement type (and moved to `closed` etc. when a deadline passes), not by the model. |
+| `department.en` / `.th` | `String` | `required: true` | Publishing government agency. The `department.en` index (Tor only) supports the browse department filter. |
+| `budgetBaht` | `Number` | `required: true` | Total budget in THB; used by the budget filter, sorting and the high-budget alert. (`projectScale` is a separate field extracted by the model.) |
+| `status` | `String` | Enum, `index: true`, default: `"open"` | One of `draft`, `open`, `closing-soon`, `closed`, `awarded`, `cancelled`, `changed`, `winner-cancelled`, `winner-revised`. Set from the announcement type rather than by the model (the extraction schema has no status), and moved along when a deadline passes (`deadline-status.service.ts`); an admin can also edit it in the review form. |
 | `softwareRelated` | `Boolean` | `index: true`, default: `false` | Result of the title heuristic (`software-filter.ts`), stored as a label. Filterable on the browse catalog (`softwareOnly`). |
 | `techTags` | `[String]` | `index: true`, default: `[]` | Technology keywords extracted from TOR text (e.g. `React`, `Oracle`, `CCTV`). |
 | `announcements` | `[Subdoc]` | Default: `[]` | History of announcements published for the project: `announceType` (P0, 15, B0, D0, D1, D2, W0, W1, W2), label, `url`, `publishedDate`, `title`, `seenAt`. The published copy keeps the last 20. |
@@ -141,7 +141,7 @@ The shared fields (`torContentFields`) represent the core procurement intelligen
 | `lockedFields` *(TorDraft only)* | `[String]` | Default: `[]` | Field names that a re-extraction must not overwrite (`tor-merge.ts` deletes them from the update). **Nothing currently writes to this array**, including the admin review save (`PUT /api/tor-drafts/:id`), so in practice it stays empty. |
 | `medianPriceSource` *(TorDraft only)* | `String` | Default: `""` | Which announcement the stored median price came from (`"15"` = the official ราคากลาง notice, which later extractions may not overrule — see `tor-merge.ts`). Also `medianPriceApprovedDate`. |
 | `pdfUrl`, `invitationUrl`, `detailUrl`, `publishedTorId`, `publishedAt`, `sourceJobId` *(TorDraft only)* | various | defaults empty/null | Document links read by the extraction, the website page for the project (when found), and the link to the published `Tor`. |
-| `aiConfidence` *(TorDraft only)* | `Number` | Min: `0`, Max: `100`, default: `0` | The model's self-reported confidence, compared with `autoApproveThreshold` when a draft is first created. A triage signal, not a measured accuracy. |
+| `aiConfidence` *(TorDraft only)* | `Number` | Min: `0`, Max: `100`, default: `0` | The model's self-reported confidence, compared with `autoApproveThreshold` after each extraction. A triage signal, not a measured accuracy. |
 
 **Indexes:**
 - `{ announcementNo: 1 }` (unique, both collections)
@@ -165,7 +165,7 @@ Maintains bidder self-declarations for manual requirements or profile gaps.
 **Compound Index:**
 - `{ companyId: 1, torId: 1 }` (`unique: true`) — Guarantees exactly one self-check document per company per announcement.
 
-### 3.3 `DigestRun` (Distributed Idempotency Lock)
+### 3.3 `DigestRun` (Once-per-Period Lock)
 Used to avoid sending the same digest twice when the scheduler ticks repeatedly or more than one API instance is running (the row is created before sending, and a duplicate-key error means the slot was already claimed).
 
 | Field Name | Type | Constraints | Description & Domain Role |
@@ -175,7 +175,7 @@ Used to avoid sending the same digest twice when the scheduler ticks repeatedly 
 | `periodKey` | `String` | Format: `daily:YYYY-MM-DD` or `weekly:YYYY-MM-DD` | The delivery slot for that kind (date taken in Bangkok time by `digest-schedule.ts`). |
 
 **Compound Index:**
-- `{ userId: 1, kind: 1, periodKey: 1 }` (`unique: true`) — `digest.service.ts` creates the row before sending; a duplicate-key error means another tick already claimed that slot.
+- `{ userId: 1, kind: 1, periodKey: 1 }` (`unique: true`) — `digest.service.ts` creates the row before sending; a duplicate-key error means another tick already claimed that slot. If sending fails, the row is deleted again so a later tick can retry.
 
 ### 3.4 `WorkspaceCard` Collection
 Persists each user's Kanban board (one card per tracked TOR).
@@ -203,11 +203,11 @@ Log of extraction runs, created by `services/tor-extraction.service.ts`. No scre
 | `sourceUrl` | `String` | Default: `""` | Target announcement URL. |
 | `stage` | `String` | Enum: `["scrape", "ocr", "parse", "index"]`, default: `"scrape"` | Phase label. `"ocr"` is never produced (Gemini reads PDFs directly); it is kept so the UI's stage map stays valid. |
 | `status` | `String` | Enum: `["running", "success", "failure", "skipped"]`, default: `"running"`, index: true | Current outcome of the extraction attempt. |
-| `pages` | `Number` | Default: `0` | Number of document pages processed. |
-| `attempts` | `Number` | Default: `1` | Retry count for network or extraction attempts. |
-| `errorMessage` | `String` | Default: `""` | Error traceback or failure description if failed. |
-| `draftId` | `ObjectId` | `ref: "TorDraft"`, default: `null` | Associated draft created or updated by this job. |
-| `finishedAt` | `Date` | Default: `null` | Completion timestamp. |
+| `pages` | `Number` | Default: `0` | Set to the number of documents (PDFs) sent to the model, not the number of pages. |
+| `attempts` | `Number` | Default: `1` | Declared in the schema; the extraction service does not update it. |
+| `errorMessage` | `String` | Default: `""` | Intended for the failure message, but never written (see the known issue above). |
+| `draftId` | `ObjectId` | `ref: "TorDraft"`, default: `null` | Declared in the schema; the extraction service does not set it (the link from a draft to its job is `TorDraft.sourceJobId`). |
+| `finishedAt` | `Date` | Default: `null` | Declared in the schema; not set by the extraction service. |
 
 ---
 
@@ -223,9 +223,9 @@ There is no migration framework. New fields are added with Mongoose defaults, an
 | `npm run publish:approved` | Publish auto-approved drafts that never reached `tors`. |
 | `npm run reextract` | Re-run extraction on documents already on file. |
 | `npm run backfill:announcements` | Build the `announcements` history for drafts stored before it existed from `pdfUrl`/`invitationUrl`; legacy BMA-scraper links are reported (`--prune-legacy` deletes them). |
-| `npm run backfill:keys` | Map free-text qualification rows to the `QUALIFICATION_KEYS` taxonomy. |
+| `npm run backfill:keys` | Give stored qualification rows a shared `key` and a machine-checkable `criteria` where it can be recovered from the stored Thai text. |
 | `npm run backfill:links` | Resolve each stored TOR's website page (`detailUrl`). |
-| `npm run backfill:software` | Apply the software heuristic to stored projects. |
+| `npm run backfill:software` | Set the `softwareRelated` label on stored projects with the title heuristic. |
 | `npm run normalize:digits` | Convert Thai numerals in stored documents to Arabic digits. |
 | `npm run refresh:status` | Ask the BMA site what became of projects already stored. |
 | `npm run age:status` | Close TORs whose deadline has passed (the ingest also runs this at the end). |

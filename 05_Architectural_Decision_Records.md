@@ -8,8 +8,8 @@
 The initial prototype attempted to collect procurement documents by running headless Playwright browsers against the Bangkok Metropolitan Administration portal (`egp2.bangkok.go.th`). 
 
 Besides operational friction (layout changes, timeouts, the weight of running a headless browser), the team was concerned about scraping a government portal:
-1. **Unclear permission:** Automated scraping of the BMA portal had no explicit permission. (The project did not obtain a legal opinion; this is the team's judgement.)
-2. **Brittleness:** Session checks and rate limits made a browser-driven crawler fragile.
+1. **Unclear permission:** Automated scraping of the BMA portal had no explicit permission, and a comment in `egp-rss.ts` says the feed, unlike scraping `egp2.bangkok.go.th`, "needs no robots.txt exception". (The project did not obtain a legal opinion; this is the team's judgement.)
+2. **Brittleness:** The team found the browser-driven crawler fragile (the original ADR cites session checks and rate limits; this was not measured).
 3. **An official channel exists:** According to the code comments in `egp-rss.ts`, the CGD publishes the e-GP RSS feed (manual "คู่มือการเชื่อมโยงประกาศจัดซื้อจัดจ้างจากระบบ e-GP ... ในรูปแบบ RSS", December 2024) for agencies to mirror announcements, and it links directly to the announcement documents.
 
 ### Decision
@@ -64,8 +64,8 @@ Architect a two-tier database staging separation:
 1. Ingested announcements land exclusively in the `tordrafts` staging collection.
 2. Every draft receives an `aiConfidence` score (0–100) from the extraction model.
 3. An administrative configuration (`SystemSettings.autoApproveThreshold`, default 90%) dictates promotion:
-   - When a draft is **first created**, if auto-approve is enabled, `aiConfidence >= threshold`, and `publishBlocker()` passes (title and department present, and an invitation announcement `D0` or `D2` recorded), a post-save hook publishes it to `tors` via `publishDraft()` and sets `reviewStatus: "auto-approved"`. (Updates to an existing draft do not run this hook.)
-   - Otherwise it stays `need-review` in `tordrafts` for an admin to review and publish at `/admin/tor-review`. A draft that scores high but has no invitation yet waits until the invitation is ingested (`npm run publish:approved` covers older cases).
+   - After every extraction, `tor-extraction.service.ts` sets `reviewStatus: "auto-approved"` when auto-approve is enabled and `aiConfidence >= threshold` (an admin-`approved` draft keeps its status). If `publishBlocker()` also passes (title and department present, and an invitation announcement `D0` or `D2` recorded), it calls `publishDraft()` to copy the draft into `tors`. (A post-save hook in `TorDraft.model.ts` implements the same rule for drafts created with `save()`; the ingestion uses `findOneAndUpdate` upserts, which do not run it.)
+   - Otherwise the draft stays `need-review` for an admin to review and publish at `/admin/tor-review`. An auto-approved draft that is blocked (no invitation yet) stays unpublished until a later extraction publishes it or `npm run publish:approved` is run.
    - The threshold is editable by an admin (range 50–100, default 90).
 4. Field locking (`lockedFields`): the merge step (`tor-merge.ts`) skips fields listed in `lockedFields`. **This is only half implemented:** nothing currently adds fields to `lockedFields` when an admin edits a draft, so admin edits are not yet protected from re-extraction.
 
@@ -73,7 +73,7 @@ Architect a two-tier database staging separation:
 - **Single `tors` collection with a draft flag:** Rejected because a query that forgets the filter could expose an unreviewed draft. With separate collections that mistake is not possible for `tors` queries.
 
 ### Consequences & Trade-offs
-- **Positive:** High-confidence drafts are published without waiting for a person; others are held for review. Re-ingesting a project rewrites the draft, while the published TOR is only changed by a publish or a status update.
+- **Positive:** High-confidence drafts are published without waiting for a person; others are held for review. Re-ingesting a project rewrites the draft. If an admin has approved and published it, later extractions leave the published content alone; status and link updates still reach the published TOR by their own path.
 - **Negative / Constraints:** `aiConfidence` is the model's own estimate and has not been calibrated against reviewer decisions, so a high score does not prove correctness. The content is stored twice (draft and published). Field locking is incomplete (above).
 
 ---
@@ -113,7 +113,7 @@ Use Google Gemini through `@google/genai` on Vertex AI with Application Default 
 ### Context & Problem Statement
 Certain qualification requirements cannot be answered by structured company profile data (e.g., subjective clauses like "Never declared bankrupt" or "Experience in municipal flood sensor networks"). The platform provides a "Self-Check" feature allowing contractors to check "Yes/No". 
 
-However, government agencies frequently re-issue announcements with altered criteria under the same project ID (e.g., raising a past contract requirement from 5M THB to 10M THB). If a contractor previously answered "Yes" to the 5M requirement, blindly carrying that "Yes" forward to the 10M requirement would produce false compliance and legal liability.
+However, an announcement can be re-issued with altered criteria under the same project ID (e.g., raising a past contract requirement from 5M THB to 10M THB). If a contractor previously answered "Yes" to the 5M requirement, blindly carrying that "Yes" forward to the 10M requirement would record a compliance statement the bidder never made.
 
 ### Decision
 Generate a deterministic SHA-1 hash (`criteriaFingerprint`) for every requirement:
