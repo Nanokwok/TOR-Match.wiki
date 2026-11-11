@@ -166,7 +166,7 @@ Maintains bidder self-declarations for manual requirements or profile gaps.
 - `{ companyId: 1, torId: 1 }` (`unique: true`) — Guarantees exactly one self-check document per company per announcement.
 
 ### 3.3 `DigestRun` (Distributed Idempotency Lock)
-Prevents duplicate email transmissions when multiple workers or scheduled tasks run.
+Used to avoid sending the same digest twice when the scheduler ticks repeatedly or more than one API instance is running (the row is created before sending, and a duplicate-key error means the slot was already claimed).
 
 | Field Name | Type | Constraints | Description & Domain Role |
 | :--- | :--- | :--- | :--- |

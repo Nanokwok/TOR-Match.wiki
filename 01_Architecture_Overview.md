@@ -1,12 +1,14 @@
 ## 1. Executive Summary
 
 ### 1.1 Problem Domain & Context
-In Thailand, government procurement for public sector organizations such as the Bangkok Metropolitan Administration (BMA) is governed by strict, legally binding regulations overseen by the Comptroller General’s Department (CGD / กรมบัญชีกลาง). Procurement opportunities are published through Terms of Reference (TOR / ขอบเขตของงาน) documents. These documents typically take the form of unstructured, dense, multi-page Thai PDFs, often packaged inside nested ZIP archives alongside scanned annexes, price determination sheets (บก.06), and draft notices.
+_This section is the team's understanding of the problem, not something the code or any measurement verifies._
 
-Tech agencies and IT contractors face critical friction points:
-1. **High Sunk Cost of Manual Evaluation:** Evaluating a single TOR requires senior technical and legal personnel to read 50–100+ pages of legalistic Thai text to identify mandatory qualifications (e.g., minimum registered capital, past single-contract performance thresholds, ISO/CMMI certifications, and e-GP registrations). A misjudgment results in disqualification after spending weeks preparing an elaborate bid proposal.
-2. **Dynamic Procurement Lifecycle:** Public tenders progress through fluid stages—from procurement plans (P0) and draft TOR public hearings (B0) to formal invitations (D0), amendments (D2), median price certifications (15), cancellations (D1), and awards (W0). Deadlines are stated only in specific notices and are frequently updated or cancelled.
-3. **Fragmented Discovery:** The official e-GP portal relies on legacy search interfaces with time-constrained batch RSS feeds that operate only outside standard business hours.
+In Thailand, public-sector procurement (for example by the Bangkok Metropolitan Administration, BMA) is overseen by the Comptroller General’s Department (CGD / กรมบัญชีกลาง). Procurement requirements are published in Terms of Reference (TOR / ขอบเขตของงาน) documents, which in the data this project handled are Thai PDFs, often inside ZIP archives together with other attachments.
+
+The problems the project set out to address:
+1. **Reading TORs by hand is slow.** Finding the mandatory qualifications (for example minimum registered capital, a past single-contract value, ISO/CMMI certificates, e-GP registration) means reading long Thai documents. The team's concern is that a missed requirement could waste bid-preparation effort; the project has not measured how often this happens or how much time the tool saves.
+2. **Projects change over time.** A project moves through announcements: plan (P0), draft tender (B0), invitation (D0), changes (D2), median price (15), cancellation (D1) and winner (W0), among others. The deadline appears in the invitation, and later announcements can change or cancel it.
+3. **Discovery is inconvenient.** The CGD feed used here is only served 17:01–08:29 ICT and returns at most 20 items per day per query (see `egp-rss.ts`).
 
 ### 1.2 System Purpose
 **TOR-Match** is a procurement-matching web app built as a capstone project. It ingests procurement announcements from the CGD e-GP RSS feed, extracts structured data from the announcement PDFs with a multimodal LLM (Gemini), matches the extracted qualification requirements against company profiles with a deterministic function, offers a Kanban workspace for tracking tenders, and sends in-app and SMTP email notifications (instant alerts, deadline reminders, daily/weekly digests).
