@@ -1,27 +1,27 @@
-## ADR-001: Adoption of Official CGD e-GP RSS Feed over Web Scraping for Legal & Regulatory Compliance
+## ADR-001: Adoption of the Official CGD e-GP RSS Feed over Web Scraping
 
 - **Status:** Accepted (Supersedes legacy Playwright scraper)
-- **Date:** 2026-09-30
+- **Date:** 2026-09-30 (date of the commit that added the RSS ingestion)
 - **Deciders:** University Capstone Project Team
 
 ### Context & Problem Statement
 The initial prototype attempted to collect procurement documents by running headless Playwright browsers against the Bangkok Metropolitan Administration portal (`egp2.bangkok.go.th`). 
 
-Beyond operational friction (frequent DOM layout changes, navigation timeouts, and high container memory overhead), this approach introduced significant **Legal and Regulatory Compliance risks (ข้อกำหนดทางกฎหมายและนโยบายภาครัฐ)**:
-1. **Terms of Service & Unauthorized Scraping:** Automated scraping of the BMA web portal conflicted with the website's terms of service and public portal access policies regarding automated data harvesting and server load constraints.
-2. **Access Restrictions & IP Throttling:** Government anti-bot infrastructure, session verification gates, and rate limits made uncoordinated crawling legally questionable and technologically brittle.
-3. **Official Public Dissemination Standards:** The Comptroller General’s Department (CGD / กรมบัญชีกลาง) established the e-GP RSS feed under official procurement regulations specifically to provide authorized, structured, public dissemination of procurement announcements for third-party consumption.
+Besides operational friction (layout changes, timeouts, the weight of running a headless browser), the team was concerned about scraping a government portal:
+1. **Unclear permission:** Automated scraping of the BMA portal had no explicit permission. (The project did not obtain a legal opinion; this is the team's judgement.)
+2. **Brittleness:** Session checks and rate limits made a browser-driven crawler fragile.
+3. **An official channel exists:** According to the code comments in `egp-rss.ts`, the CGD publishes the e-GP RSS feed (manual "คู่มือการเชื่อมโยงประกาศจัดซื้อจัดจ้างจากระบบ e-GP ... ในรูปแบบ RSS", December 2024) for agencies to mirror announcements, and it links directly to the announcement documents.
 
 ### Decision
-Decommission the Playwright scraper, client browser drivers, and the administrative scraper OCR interface. Standardize all ingestion on the Comptroller General’s Department (CGD) official e-GP Procurement RSS feed. Use lightweight XML parsing (`fast-xml-parser`) and standard HTTP streams within the government-mandated operating window (17:01–08:29 ICT).
+Remove the Playwright scraper (it is no longer a dependency in `backend/package.json`; a stale comment about it remains in `.github/workflows/ci.yml`) and ingest announcements from the CGD e-GP RSS feed, parsed with `fast-xml-parser` and fetched with plain HTTP requests. The feed is only served 17:01–08:29 ICT, so runs are meant to happen in that window.
 
 ### Alternatives Considered & Rejected
-- **Playwright Headless Browser Pool with Proxy Rotation:** Rejected because bypassing government anti-scraping controls violated institutional compliance policies and incurred unsustainable compute costs (>1.5GB RAM per instance).
-- **Commercial Scraping APIs:** Rejected due to legal ambiguity surrounding automated data harvesting on public sector portals and recurring subscription costs.
+- **Keep the Playwright scraper (and scale it, for example with proxies):** Rejected: working around a portal's access controls was not something the team wanted to do, and a browser per run is heavy. No measurements are recorded in this repository.
+- **Commercial scraping APIs:** Rejected for cost and the same uncertainty about permission; not evaluated in detail.
 
 ### Consequences & Trade-offs
-- **Positive:** 100% legal and regulatory compliance; uses an authorized public data channel; memory footprint dropped under 100MB; ingestion execution time accelerated twentyfold; delivers direct document URLs without browser rendering.
-- **Negative / Constraints:** The official feed is active only between 17:01 and 08:29 ICT and limits query responses to 20 items per day per type. The system had to introduce a scheduled cron runner (`ingest-cron.ps1`) and explicit day-walk queries to handle pagination.
+- **Positive:** Uses the channel the CGD publishes for this purpose; no browser is needed; the feed provides direct document URLs. (Earlier drafts of this page quoted memory and speed improvements; those were not measured in this repository and have been removed.)
+- **Negative / Constraints:** The feed is only served 17:01–08:29 ICT and returns at most 20 items per day per query, so ingestion walks day by day (`--days`). The feed's `<link>` is often a document rather than a web page, so the code still makes plain HTTP lookups to the BMA site (`bma-detail-link.ts`, `bma-project-status.ts`, `BMA_BASE_URL`) to find a project's web page and refresh its status. The scheduling script `ingest-cron.ps1` is Windows PowerShell/Task Scheduler only; there is no scheduler for ingestion inside the API server.
 
 ---
 
@@ -32,21 +32,21 @@ Decommission the Playwright scraper, client browser drivers, and the administrat
 - **Deciders:** University Capstone Project Team
 
 ### Context & Problem Statement
-Early prototypes evaluated qualification matches either on the client side in React components or stored a static boolean flag (`isMatch`) on the user-TOR record upon ingestion. This produced severe data integrity issues:
-1. When a contractor updated their registered capital or added a newly acquired ISO certificate, all historical TOR match flags remained stale until a batch recalculation ran.
-2. Time-sensitive certificates (e.g., ISO 27001) expired silently without updating the project's match status.
-3. Client-side evaluation exposed proprietary qualification logic to browser reverse-engineering and caused severe rendering latency when filtering thousands of records.
+Matching could be done in the browser, or stored as a flag when a TOR is ingested. Both have problems:
+1. A stored flag is stale after the contractor updates their capital or adds a certificate, until something recalculates it.
+2. Certificates expire with time, which a stored flag does not notice.
+3. Client-side evaluation would put the matching rules in the browser bundle and could not support server-side filters such as `eligibleOnly`.
 
 ### Decision
-Implement qualification evaluation as a single, pure, stateless backend service (`qualification.service.ts`). Execute evaluation dynamically on every request across list, detail, and qualification endpoints. Pass the live system clock (`now`) and evaluate certificate expiration against the end of the calendar day in Asia/Bangkok (`UTC+7`). Remove all client-side qualification calculation logic.
+Implement qualification evaluation as one pure backend function (`matchCompanyToTor` in `qualification.service.ts`). Call it on every request across the list, detail and qualification endpoints, passing `now`; certificate expiry is compared by calendar date in Asia/Bangkok (UTC+7). The frontend displays the backend's result and does not compute eligibility itself (it only has the criteria-editor configuration for the admin screen).
 
 ### Alternatives Considered & Rejected
-- **Precomputed Database Flags (Batch Cron Updates):** Rejected because nightly batch jobs leave an 8–24 hour latency window where contractors see inaccurate eligibility flags following profile updates.
-- **Client-Side Calculation via Shared npm Package:** Rejected because it leaked domain validation rules to public bundles, bloated the web client, and prevented server-side filtering on `GET /api/tors?eligibleOnly=true`.
+- **Precomputed flags updated by a batch job:** Rejected because flags would lag behind profile changes until the next batch.
+- **Client-side calculation (for example a shared package):** Rejected because it would ship the rules to the browser and block server-side filtering on `GET /api/tors?eligibleOnly=true`.
 
 ### Consequences & Trade-offs
-- **Positive:** 100% real-time accuracy. Profile updates reflect immediately across the entire catalog. Timezone-exact expiration boundaries prevent bids on invalid certifications.
-- **Negative / Constraints:** Increases CPU cycles during list queries. Mitigated by querying all relevant saved self-checks in a single bulk MongoDB `$in` query prior to the JavaScript evaluation loop.
+- **Positive:** Results reflect the current profile on every request; expiry is judged against the current Bangkok date. The function is pure and takes `now`, so it is easy to unit test (`tests/qualification.test.ts`, `certificate-expiry.test.ts`).
+- **Negative / Constraints:** `GET /api/tors` loads every TOR matching the database filter, evaluates each in Node, applies the remaining filters and sorting in memory, and only then paginates, so cost grows with the catalogue size. Saved self-checks for the whole result are fetched with a single `$in` query. The result describes the criteria that could be checked; it is not a guarantee that a bid will be accepted.
 
 ---
 
@@ -57,56 +57,57 @@ Implement qualification evaluation as a single, pure, stateless backend service 
 - **Deciders:** University Capstone Project Team
 
 ### Context & Problem Statement
-Unchecked AI models extracting data directly into public production databases introduce the risk of "hallucinated" data, missing deadlines, or inverted qualifications leaking to end users. Conversely, requiring manual human approval for every single announcement creates an administrative bottleneck that cannot scale with daily procurement volumes.
+Writing model output straight into the public catalog risks showing wrong data (hallucinated values, missing deadlines, wrong qualifications). Requiring a human to approve every announcement would be slow.
 
 ### Decision
 Architect a two-tier database staging separation:
 1. Ingested announcements land exclusively in the `tordrafts` staging collection.
 2. Every draft receives an `aiConfidence` score (0–100) from the extraction model.
 3. An administrative configuration (`SystemSettings.autoApproveThreshold`, default 90%) dictates promotion:
-   - If `aiConfidence >= threshold` and the project has an official invitation (`D0`), it is automatically promoted to the live `tors` collection via `publishDraft()`.
-   - If confidence is below threshold, it remains locked in `need-review` status within `tordrafts` for human sign-off via the `/admin/tor-review` dashboard.
-4. Field locking (`lockedFields`): When an admin manually edits a draft, those specific fields are locked against being overwritten by subsequent AI re-extractions.
+   - When a draft is **first created**, if auto-approve is enabled, `aiConfidence >= threshold`, and `publishBlocker()` passes (title and department present, and an invitation announcement `D0` or `D2` recorded), a post-save hook publishes it to `tors` via `publishDraft()` and sets `reviewStatus: "auto-approved"`. (Updates to an existing draft do not run this hook.)
+   - Otherwise it stays `need-review` in `tordrafts` for an admin to review and publish at `/admin/tor-review`. A draft that scores high but has no invitation yet waits until the invitation is ingested (`npm run publish:approved` covers older cases).
+   - The threshold is editable by an admin (range 50–100, default 90).
+4. Field locking (`lockedFields`): the merge step (`tor-merge.ts`) skips fields listed in `lockedFields`. **This is only half implemented:** nothing currently adds fields to `lockedFields` when an admin edits a draft, so admin edits are not yet protected from re-extraction.
 
 ### Alternatives Considered & Rejected
-- **Single `tors` Collection with a `status: "draft"` Flag:** Rejected because query bugs or missing filter clauses (`Tor.find({ status: "open" })`) could accidentally leak unverified draft data to public endpoints. Complete physical collection separation guarantees zero leakage.
+- **Single `tors` collection with a draft flag:** Rejected because a query that forgets the filter could expose an unreviewed draft. With separate collections that mistake is not possible for `tors` queries.
 
 ### Consequences & Trade-offs
-- **Positive:** High-confidence records flow into production with zero latency; lower-confidence records are safely gated for human inspection. Human corrections are permanently protected against AI overwrite.
-- **Negative / Constraints:** Requires schema synchronization between `torContentFields` across two Mongoose schemas; duplicate storage exists temporarily while a draft awaits review.
+- **Positive:** High-confidence drafts are published without waiting for a person; others are held for review. Re-ingesting a project rewrites the draft, while the published TOR is only changed by a publish or a status update.
+- **Negative / Constraints:** `aiConfidence` is the model's own estimate and has not been calibrated against reviewer decisions, so a high score does not prove correctness. The content is stored twice (draft and published). Field locking is incomplete (above).
 
 ---
 
-## ADR-004: Multimodal LLM Extraction (Google Gemini) over Anthropic Claude Due to Enterprise Quota Gating on Vertex AI
+## ADR-004: Multimodal LLM Extraction with Google Gemini instead of Anthropic Claude on Vertex AI
 
 - **Status:** Accepted (Supersedes Anthropic Claude on Vertex AI)
-- **Date:** 2026-10-01
+- **Date:** 2026-10-01 (approximate; from commit history)
 - **Deciders:** University Capstone Project Team
 
 ### Context & Problem Statement
 The extraction subsystem originally targeted Anthropic Claude models on Google Cloud Vertex AI. However, this deployment encountered prohibitive **Enterprise Gating & Quota Restrictions**:
-1. **Default Zero Quota for Claude on Vertex AI:** Enabling Anthropic Claude models on Vertex AI requires verified corporate entity documentation, enterprise domain verification, and dedicated sales-assisted quota review. Standard GCP billing accounts have Claude quotas set to zero by default.
-2. **Accessibility Barrier for Non-Enterprise Accounts:** Without a registered corporate entity or enterprise Google Cloud contract, provisioning Claude quotas was impossible through self-service GCP consoles.
-3. **Out-of-the-Box Availability of Gemini:** Google Gemini models are natively integrated and accessible out-of-the-box for any standard GCP account without corporate sales gating, while also supporting direct multimodal PDF buffer processing.
+1. **Zero quota for Claude on Vertex AI:** Per the comment in `extract.ts`, Vertex serves Anthropic models at a zero quota that Google only lifts for accounts with a corporate domain and an assigned sales representative.
+2. **Barrier for a student project:** The team had no such account, so Claude could not be used through self-service.
+3. **Gemini is available directly:** Google's own models need no such approval and accept PDFs as inline input.
 
 ### Decision
-Standardize the extraction engine on Google Gemini (`@google/genai`, Gemini 2.5 Flash / Flash Lite) via standard Vertex AI Application Default Credentials (ADC). Gemini operates out-of-the-box on standard GCP accounts without enterprise gating while providing native multimodal PDF comprehension directly from raw document buffers. Enforce deterministic output using `temperature: 0`, `maxOutputTokens: 65535`, and Zod-generated JSON Schemas (`responseJsonSchema`).
+Use Google Gemini through `@google/genai` on Vertex AI with Application Default Credentials. The model name is read from `EXTRACTION_MODEL` (the diagrams in this wiki assume Gemini 2.5 Flash). Constrain output with `temperature: 0`, `maxOutputTokens: 65535` (main pass) and a Zod-generated JSON Schema (`responseJsonSchema`), and validate the parsed result with Zod before storing it. `temperature: 0` reduces variation but does not make output identical between runs.
 
 ### Alternatives Considered & Rejected
-- **Anthropic Claude via Vertex AI:** Rejected due to mandatory enterprise verification and zero default quota barriers for non-corporate accounts.
-- **Open-Source Tesseract OCR + Local Llama 3:** Rejected due to poor recognition accuracy on scanned Thai official seals and multi-column tables, as well as the high infrastructure cost of provisioning dedicated GPU hosting.
-- **Commercial OpenAI GPT-4o:** Rejected due to third-party data residency considerations and lack of integration with existing Google Cloud infrastructure and credentials.
+- **Anthropic Claude via Vertex AI:** Not usable because of the quota barrier above.
+- **Tesseract OCR plus a local open model:** Ruled out on expected effort and hardware cost; it was not benchmarked in this repository.
+- **OpenAI models:** Not chosen, mainly because the project already used Google Cloud credentials; not evaluated further.
 
 ### Consequences & Trade-offs
-- **Positive:** Immediately operational on standard GCP accounts with zero enterprise gating or sales-assisted approval hurdles; native multimodal ingestion processes scanned PDFs without standalone OCR; 65k token window accommodates comprehensive 100-page tender documents.
-- **Negative / Constraints:** The model occasionally emits Thai numerals (๐–๙) despite schema instructions; resolved by implementing recursive deep conversion (`toArabicDigitsDeep`) during post-extraction validation.
+- **Positive:** Works on a standard GCP account; PDFs (including scanned ones) are read natively, so there is no OCR step in the pipeline.
+- **Negative / Constraints:** Input PDFs are limited to 15MB in total per request (20MB per file in `extract.ts`), so very large tender documents are skipped. The model sometimes returns Thai numerals (converted by `toArabicDigitsDeep`) and, per a comment in `extract.ts`, occasionally answers in prose despite the JSON constraint, which raises an error quoting the start of the answer. `env.ts` and `.env.example` still default `EXTRACTION_MODEL` to `claude-opus-5`; it has to be changed to a Gemini model.
 
 ---
 
-## ADR-005: Cryptographic SHA-1 Criteria Fingerprinting for Bidder Self-Check State Invalidation
+## ADR-005: SHA-1 Criteria Fingerprinting to Detect Changed Requirements in Self-Checks
 
 - **Status:** Accepted
-- **Date:** 2026-10-01
+- **Date:** 2026-10-01 (approximate; from commit history)
 - **Deciders:** University Capstone Project Team
 
 ### Context & Problem Statement
@@ -117,12 +118,12 @@ However, government agencies frequently re-issue announcements with altered crit
 ### Decision
 Generate a deterministic SHA-1 hash (`criteriaFingerprint`) for every requirement:
 `SHA-1(key + "::" + stableStringify(criteria) + "::" + torCriteriaTh.trim()).slice(0, 16)`
-Store this fingerprint alongside the bidder's answer in `QualificationSelfCheck`. During real-time qualification evaluation, compare the stored fingerprint against the current requirement's fingerprint. If they mismatch, mark `selfCheckStale: true` and revert the status to `manual-review`.
+The server computes it (never the client) and stores it with the bidder's answer in `QualificationSelfCheck`. During evaluation the stored fingerprint is compared with the current one. If they differ, the answer is ignored, the row reports `selfCheckStale: true`, and its status falls back to what the system can determine on its own (`manual-review` for a manual requirement). SHA-1 is used here only to detect change, not for security.
 
 ### Alternatives Considered & Rejected
 - **Sequential Integer Versioning (`version: 1, 2`):** Rejected because tracking explicit version counters across autonomous scrapers, seed imports, and manual admin edits requires complex transactional state machines.
 - **Keying Fingerprint on English Translation:** Rejected because the English translation is generated by the LLM and varies slightly across re-extractions (e.g., "Must not be bankrupt" vs. "Shall not be bankrupt"), causing artificial staleness without any actual change to the legal requirement.
 
 ### Consequences & Trade-offs
-- **Positive:** Mathematically guarantees that a bidder's compliance declaration is valid only for the exact text and threshold they reviewed. Zero state machine overhead.
-- **Negative / Constraints:** Bidders must re-confirm manual requirements when an announcement criteria wording is officially amended.
+- **Positive:** An answer only counts while the requirement's key, criteria and Thai text are unchanged, and there is no version counter to maintain.
+- **Negative / Constraints:** Bidders must re-confirm when the requirement changes. Any change to the Thai text, even a re-extraction that words it differently, also marks the answer stale. The 16-character truncation could in principle collide, which is negligible at this scale. Self-check answers never affect `eligible`; they only change what the bidder sees and `readyToBid`.

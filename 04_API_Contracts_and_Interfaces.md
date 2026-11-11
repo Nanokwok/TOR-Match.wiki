@@ -4,15 +4,10 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 - **Base URL:** `/api` (or environment-configured `NEXT_PUBLIC_API_URL`, e.g., `http://localhost:4000/api` with default backend port `4000`).
 - **Data Exchange Format:** Standard JSON (`application/json; charset=utf-8`).
-- **Date & Time Standard:** ISO 8601 extended format with explicit timezone offsets (`YYYY-MM-DDTHH:mm:ss+07:00` for Asia/Bangkok, or UTC `Z`).
-- **Authentication Standard:** Bearer JSON Web Tokens (JWT) transmitted either via the HTTP `Authorization: Bearer <token>` header or within the secure, HTTP-only cookie (`auth_token`).
-- **Error Standard:** All non-2xx error responses follow a uniform error envelope managed by `ApiError` and `errorMiddleware`:
-  ```json
-  {
-    "error": "Descriptive human-readable error message",
-    "details": null
-  }
-  ```
+- **Date & Time:** Timestamps added by Mongoose and `evaluatedAt` are ISO-8601 UTC. TOR `deadline` and `announcementDate` are stored as strings, requested from the model as `YYYY-MM-DDTHH:mm:ss+07:00`; they can be empty when the announcement states no date.
+- **Authentication:** A JWT (payload `sub`, `email`, `role`) sent either in the HttpOnly cookie (default name `tm_token`, set by `AUTH_COOKIE_NAME`) or in `Authorization: Bearer <token>`. The cookie is checked first. The cookie is `Secure` only in production.
+- **Errors:** Errors thrown as `ApiError` are returned by `errorMiddleware` as `{ "error": "<message>", "details": <value> }`; `details` is omitted when empty and, for validation errors, holds whatever the controller attached (see §3.4). An unmatched route returns 404 `{ "error": "Route not found: <METHOD> <url>" }`. Unexpected errors return 500 `{ "error": "Internal server error" }` (plus a `detail` string outside production).
+- **Other:** `GET /api/health` returns `{ "ok": true }`. CORS allows the origins in `CORS_ORIGIN` with credentials.
 
 ---
 
@@ -22,24 +17,24 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Register a new user account with email and password. | Public |
-| `POST` | `/api/auth/login` | Authenticate with email/password; returns JWT and user payload. | Public |
-| `POST` | `/api/auth/logout` | Clear server-side session credentials. | Public |
-| `GET` | `/api/auth/google/url` | Retrieve Google OAuth 2.0 authorization URL with CSRF state token. | Public |
-| `POST` | `/api/auth/google` | Exchange Google authorization code for JWT session. | Public |
+| `POST` | `/api/auth/register` | Body `{ name, email, password }` (password at least 8 characters). Sets the auth cookie and returns `201 { user, token }`; `409` if the email exists. | Public |
+| `POST` | `/api/auth/login` | Body `{ email, password }`. Sets the auth cookie and returns `200 { user, token }`; `401` for bad credentials or for a Google-only account. | Public |
+| `POST` | `/api/auth/logout` | Clears the auth cookie; returns `204`. | Public |
+| `GET` | `/api/auth/google/url?state=<8-200 chars>` | Returns `{ url }` for Google's consent page. The `state` value is supplied by the caller (the frontend stores it in a cookie and checks it on return); `503` if Google sign-in is not configured. | Public |
+| `POST` | `/api/auth/google` | Body `{ code }`. Exchanges the code, verifies the ID token, then creates, links or signs in the user. Returns `{ user, token, created }` (`201` when created). | Public |
 | `GET` | `/api/auth/me` | Fetch currently authenticated user profile and roles. | Authenticated (`User`) |
 
 ### 2.2 TORs & Qualification Engine (`/api/tors`)
 
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/tors` | Query, filter, and paginate published TOR catalog; dynamically computes qualification if authenticated. | Optional Auth |
+| `GET` | `/api/tors` | List published TORs with filters (see §3.1); qualification is computed per TOR for the caller's company when authenticated. | Optional Auth |
 | `GET` | `/api/tors/departments` | List distinct government departments with localized counts. | Public |
 | `GET` | `/api/tors/local-offices` | List distinct government offices/districts. | Public |
-| `GET` | `/api/tors/:id` | Fetch single published TOR by ID with real-time qualification. | Optional Auth |
+| `GET` | `/api/tors/:id` | Fetch a single published TOR by ID; qualification is computed on each request. | Optional Auth |
 | `GET` | `/api/tors/:id/qualification` | Detailed qualification breakdown for authenticated user's company. | Authenticated (`User`) |
-| `GET` | `/api/tors/:id/self-check` | Retrieve company's saved self-check answers for a project. | Authenticated (`User`) |
-| `PUT` | `/api/tors/:id/self-check` | Save or update bidder self-check declarations with SHA-1 fingerprinting. | Authenticated (`User`) |
+| `GET` | `/api/tors/:id/self-check` | Returns `{ entries }` saved by the caller's company for this TOR. Requires a company profile. | Authenticated (`User`) |
+| `PUT` | `/api/tors/:id/self-check` | Replace the company's whole answer set for this TOR (body `{ entries: [{ requirementId, answer, note? }] }`); the server computes each fingerprint and rejects unknown requirement ids with `400`. Requires a company profile. | Authenticated (`User`) |
 
 ### 2.3 Company Profiles (`/api/companies`)
 
@@ -57,17 +52,17 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/workspace/board` | Fetch user's Kanban board cards across columns with populated TORs. | Authenticated (`User`) |
-| `POST` | `/api/workspace/cards` | Add a TOR to workspace (bookmark or specific lane). | Authenticated (`User`) |
-| `PATCH` | `/api/workspace/cards/:id/move` | Move a Kanban card to a different lane (`todo`, `in-progress`, `done`). | Authenticated (`User`) |
-| `PATCH` | `/api/workspace/cards/:id` | Update card priority or checklist items. | Authenticated (`User`) |
-| `DELETE` | `/api/workspace/cards/:id` | Remove a tracking card from workspace. | Authenticated (`User`) |
+| `POST` | `/api/workspace/cards` | Body `{ torId, column?, priority? }`; adds the TOR (idempotent per user and TOR) and returns `201` with the card. | Authenticated (`User`) |
+| `PATCH` | `/api/workspace/cards/:id/move` | Body `{ column }` where column is `bookmark`, `todo`, `in-progress` or `done`. | Authenticated (`User`) |
+| `PATCH` | `/api/workspace/cards/:id` | Update `priority`, `column`, `assigneeIds` or `checklist`. | Authenticated (`User`) |
+| `DELETE` | `/api/workspace/cards/:id` | Remove a card; `204`. | Authenticated (`User`) |
 | `DELETE` | `/api/workspace/cards/by-tor/:torId`| Unbookmark a TOR by project ID. | Authenticated (`User`) |
 
 ### 2.5 Notifications & Alerts (`/api/notifications`)
 
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/notifications` | List user's in-app notifications (alerts for new matches, deadlines). | Authenticated (`User`) |
+| `GET` | `/api/notifications` | List the user's in-app notifications as an array (categories: `match`, `high-budget`, `deal-breaker`, `deadline`, `system`). | Authenticated (`User`) |
 | `PATCH` | `/api/notifications/:id/read` | Mark a specific notification as read. | Authenticated (`User`) |
 | `PATCH` | `/api/notifications/read-all` | Mark all notifications for the user as read. | Authenticated (`User`) |
 | `DELETE` | `/api/notifications/:id` | Delete a specific notification. | Authenticated (`User`) |
@@ -78,13 +73,13 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 | Method | Route | Purpose | Auth Requirements |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/tor-drafts` | List ingested drafts requiring review or auto-approved. | Admin Only |
-| `GET` | `/api/tor-drafts/:id` | Detailed view of a draft with extraction confidence and raw text. | Admin Only |
-| `PUT` | `/api/tor-drafts/:id` | Save manual corrections to draft fields (locks edited fields). | Admin Only |
-| `POST` | `/api/tor-drafts/:id/publish` | Manually promote a draft to the live `tors` catalog. | Admin Only |
-| `GET` | `/api/admin/settings` | Read system settings (scraper interval, autoApproveThreshold). | Admin Only |
-| `PUT` | `/api/admin/settings` | Update system settings and OCR/extraction thresholds. | Admin Only |
-| `POST` | `/api/admin/settings/reset` | Reset system configuration to shipped defaults. | Admin Only |
+| `GET` | `/api/tor-drafts` | List drafts, optionally filtered by `reviewStatus` (`need-review`, `auto-approved`, `approved`) and `department`; returns `{ items, total }`. | Admin Only |
+| `GET` | `/api/tor-drafts/:id` | The draft document, including `aiConfidence`, `reviewStatus`, links and `lockedFields` (no raw document text is stored or returned). | Admin Only |
+| `PUT` | `/api/tor-drafts/:id` | Save manual corrections to draft fields (returns the updated draft). Note: this endpoint does not currently add the edited fields to `lockedFields` (see page 03). | Admin Only |
+| `POST` | `/api/tor-drafts/:id/publish` | Publish the draft to `tors` (subject to `publishBlocker`: title, department, and a D0/D2 invitation); returns `{ draft, tor }`. | Admin Only |
+| `GET` | `/api/admin/settings` | Read the system settings document (`autoApproveEnabled`, `autoApproveThreshold` 50–100, `supportEmail`, and other stored values). Only the auto-approve fields and `supportEmail` currently affect backend behaviour. | Admin Only |
+| `PUT` | `/api/admin/settings` | Update those values. | Admin Only |
+| `POST` | `/api/admin/settings/reset` | Reset to the defaults in `DEFAULT_ADMIN_SYSTEM_SETTINGS`. | Admin Only |
 
 ---
 
@@ -93,13 +88,17 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 ### 3.1 `GET /api/tors` (Catalog Search & Dynamic Qualification)
 
 **Query Parameters:**
-- `keyword` (string): Text search across title, department, summary, techTags.
-- `department` (string): Department key filter.
-- `budgetRange` (string): Enum (`under-3m`, `3m-6m`, `6m-10m`, `over-10m`).
-- `eligibleOnly` (boolean): Filters for TORs where user's company passes automated criteria.
-- `page` / `pageSize` (numbers): Pagination controls.
+- `keyword`: case-insensitive match on title, department, local office and summary (both languages), `announcementNo` and `techTags`.
+- `status`: a TOR status, or `all`.
+- `department`: the English department name (the Thai name for Thai-only TORs), or `all`.
+- `budgetRange`: `under-3m`, `3m-6m`, `6m-10m`, `over-10m` or `all`.
+- `eligibleOnly=true`: only TORs for which `eligible` is true (needs a company profile).
+- `openOnly=true`: only TORs still taking bids (open/closing-soon status and a future deadline).
+- `sort`: `opened-desc` (default), `opened-asc`, `budget-desc`, `budget-asc`.
+- `detail`: a JSON string of extra filters (`projectScales`, `durationPresets`, `budgetMinThb`/`budgetMaxThb`, `procurementMethods`, `deadlinePreset`, `deadlineFrom`/`deadlineTo`, `fiscalYear`, `localOffices`, `softwareOnly`); `400` if it is not valid.
+- `page` / `pageSize`: optional. **Without them the whole filtered list is returned as `{ items, total }`.** With them the response also has `page`, `pageSize` and `totalPages`; the default `pageSize` is 10 and the maximum is 50. All filtering runs in the API process before the page is cut.
 
-**Response `200 OK`:**
+**Response `200 OK`** (abridged: each item also carries the other TOR fields, and each qualification row also has `keyLabel`, `reason`, `profileField` and similar fields; this example uses `page`/`pageSize`, so it also has `totalPages`):
 ```json
 {
   "items": [
@@ -174,7 +173,8 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
   ],
   "total": 1,
   "page": 1,
-  "pageSize": 20
+  "pageSize": 20,
+  "totalPages": 1
 }
 ```
 
@@ -182,20 +182,32 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 ### 3.2 `PUT /api/tors/:id/self-check` (Submitting Self-Declarations)
 
-**Request Body:**
+**Request Body** (the full set of answers for this TOR; it replaces what was stored):
 ```json
 {
-  "requirementId": "req-man-2",
-  "answer": true,
-  "note": "Company legal status confirmed in good standing."
+  "entries": [
+    {
+      "requirementId": "req-man-2",
+      "answer": true,
+      "note": "Company legal status confirmed in good standing."
+    }
+  ]
 }
 ```
 
 **Response `200 OK`:**
 ```json
 {
-  "ok": true,
-  "updatedAt": "2026-11-11T13:40:12.000Z"
+  "entries": [
+    {
+      "requirementId": "req-man-2",
+      "key": "manual",
+      "answer": true,
+      "criteriaFingerprint": "9a1f4b8c2d3e4f5a",
+      "note": "Company legal status confirmed in good standing.",
+      "answeredAt": "2026-11-11T13:40:12.000Z"
+    }
+  ]
 }
 ```
 
@@ -226,25 +238,20 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 
 ---
 
-### 3.4 Uniform Error Responses
+### 3.4 Error Responses (examples)
 
-**400 Bad Request:**
+**400 Bad Request** (validation errors from `register`/`login` attach Zod's flattened error as `details`; other 400s have only `error`):
 ```json
 {
-  "error": "Invalid qualification criteria for its type",
-  "details": [
-    {
-      "code": "invalid_type",
-      "expected": "number",
-      "received": "string",
-      "path": ["amountThb"],
-      "message": "Expected number, received string"
-    }
-  ]
+  "error": "Invalid input",
+  "details": {
+    "formErrors": [],
+    "fieldErrors": { "password": ["Password must be at least 8 characters"] }
+  }
 }
 ```
 
-**401 Unauthorized:**
+**401 Unauthorized** (`"Authentication required"` when no token is sent, `"Invalid or expired session"` when the token fails verification):
 ```json
 {
   "error": "Invalid or expired session"
@@ -265,3 +272,9 @@ The TOR-Match backend exposes a stateless RESTful HTTP API governed by the follo
 }
 ```
 
+**409 Conflict** (`register` with an existing email):
+```json
+{
+  "error": "An account with this email already exists"
+}
+```

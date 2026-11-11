@@ -1,5 +1,7 @@
 # TOR-Match Software Design Documents (SDD)
-> An automated procurement intelligence platform that bridges Thai tech contractors with public sector e-bidding opportunities through Multimodal AI document parsing and zero-trust qualification auditing.
+> A university capstone project: a web app that collects Thai public-sector procurement announcements from the CGD e-GP RSS feed, uses a multimodal LLM (Google Gemini) to extract TOR data into a reviewable draft, and checks each tender's qualification requirements against a company profile.
+>
+> _This wiki describes the code in the `main` branch of the application repository. Where a feature is partial, mocked, or unverified, the page says so._
 
 1. [[Architecture Overview|01_Architecture_Overview]]
 2. [[Critical Flows and Sequence|02_Critical_Flows_and_Sequence]]
