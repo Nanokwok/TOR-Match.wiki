@@ -37,18 +37,7 @@ On PowerShell, quote the separator: `npm run ingest --workspace backend "--" --d
 
 If one announcement fails (broken PDF, model error), the run prints a warning and goes on to the next one.
 
-## 4. Why can't I see a TOR in Browse?
-
-| What you see | Reason | What to do |
-| :--- | :--- | :--- |
-| It is not there at all | Title did not look like software, so it was skipped | Run with `--all` (and maybe `--force`) |
-| It is not there at all | The project never had a B0 tender document in the feed | Nothing to do; it is not created without one |
-| It is in the drafts list as `need-review` | Confidence below the threshold | Review and publish it in `/admin/tor-review` |
-| It is `auto-approved` but not in Browse | No D0/D2 invitation yet, so it cannot be published | Wait for the invitation to show up in a later run, or run `npm run publish:approved --workspace backend` once it has one |
-| It is in Browse but missing under "open only" | The deadline has passed, or the status is cancelled/awarded | Expected |
-| Admin edits got overwritten after a re-extract | Field locking is not finished (see page 01) | Re-apply the edit |
-
-## 5. Useful follow-up commands
+## 4. Useful follow-up commands
 
 All use `--workspace backend`, and most accept `-- --dry-run`.
 
@@ -62,6 +51,6 @@ All use `--workspace backend`, and most accept `-- --dry-run`.
 
 The rest are one-off fix-up scripts; see page 03.
 
-## 6. Running it on a schedule
+## 5. Running it on a schedule
 
 The repo has a Windows wrapper, `backend/scripts/ingest-cron.ps1`, which runs the plain `npm run ingest` command (no flags) and keeps a dated log in `backend/logs`. The comments in that file show how to register it with Task Scheduler at 18:00 and 07:00. On another system, schedule the same command inside the 17:01–08:29 window with your own tool; and consider adding `--days 2`, because the wrapper does not.
