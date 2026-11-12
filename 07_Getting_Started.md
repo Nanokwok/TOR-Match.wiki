@@ -102,16 +102,3 @@ npm test
 ```
 
 This runs the tests of both workspaces. They do not use your database; the few that need MongoDB start an in-memory one.
-
-## 9. Common problems
-
-| Problem | Likely cause |
-| :--- | :--- |
-| Backend exits with "Missing required environment variable: MONGODB_URI" | `backend/.env` missing or `MONGODB_URI` empty |
-| Frontend fails with "Missing required environment variable" | `NEXT_PUBLIC_API_URL` or `AUTH_COOKIE_NAME` empty in `frontend/.env.local` |
-| The browser blocks API calls | `CORS_ORIGIN` is empty or does not match the frontend URL |
-| You are logged in but still treated as signed out | The cookie name differs between `backend/.env` and `frontend/.env.local` |
-| Extraction fails on every announcement | `EXTRACTION_MODEL` still set to the Claude default, or no Google credentials |
-| `npm run ingest` says "EGP_DEPT_ID must be set" | Set `EGP_DEPT_ID` in `backend/.env` |
-| Ingest finds nothing | You ran it outside 17:01–08:29 ICT |
-| No emails | `SMTP_HOST` is empty (this is skipped on purpose) |
