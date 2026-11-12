@@ -15,7 +15,27 @@ A project is announced several times (plan, draft tender, invitation, changes, w
 
 The result is saved as a `TorDraft`. If auto-approve is on and `aiConfidence` reaches the threshold (default 90), the draft is marked `auto-approved`. It is published to `tors` once it also has an invitation (D0 or D2), and the match notifications go out. Otherwise it stays `need-review` for an admin. An auto-approved draft without an invitation waits until a later extraction or `npm run publish:approved`.
 
-![End-to-End Ingestion Sequence](Image/02-ingestion-extraction-sequence.svg)
+```mermaid
+sequenceDiagram
+    participant S as npm run ingest
+    participant F as e-GP RSS feed
+    participant G as Gemini
+    participant DB as MongoDB
+    S->>F: fetch announcements
+    S->>S: group by project and plan an action
+    alt cancel or award notice
+        S->>DB: update status
+    else tender or invitation
+        S->>F: download PDF / ZIP
+        S->>G: PDFs + JSON Schema
+        G-->>S: extracted TOR
+        S->>DB: upsert TorDraft
+        opt auto-approved and has D0 or D2
+            S->>DB: publish to tors
+            S->>DB: create notifications
+        end
+    end
+```
 
 ---
 
@@ -29,7 +49,24 @@ Each self-check answer is stored with a fingerprint: the first 16 hex characters
 
 Self-check answers do not change `eligible` (used for the browse filter and the "you now qualify" notification). They only change what the bidder sees and `readyToBid`.
 
-![Dynamic Qualification Sequence](Image/02-qualification-self-check-sequence.svg)
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as Next.js
+    participant A as Express API
+    participant DB as MongoDB
+    B->>N: open /browse
+    N->>A: GET /api/tors (Bearer JWT)
+    A->>DB: TORs, company profile, self-checks
+    loop each TOR
+        A->>A: matchCompanyToTor(company, tor, now, selfChecks)
+    end
+    A-->>N: TORs with qualification
+    N-->>B: catalog
+    B->>N: confirm a requirement
+    N->>A: PUT /api/tors/:id/self-check
+    A->>DB: save answer + fingerprint
+```
 
 ---
 
@@ -41,6 +78,33 @@ Google uses the authorization-code flow (no PKCE). The frontend creates a `state
 
 The `/admin` pages have an extra session on the frontend (`tm_admin_session`, 30 minutes of inactivity).
 
-![Authentication and Session Lifecycle](Image/02-auth-session-lifecycle-sequence.svg)
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant N as Next.js
+    participant A as Express API
+    participant G as Google
+    Note over B,A: Email and password
+    B->>N: email + password
+    N->>A: POST /api/auth/login
+    A-->>N: user + JWT
+    N-->>B: Set-Cookie tm_token
+    Note over B,G: Google sign-in
+    B->>N: click Login with Google
+    N->>A: GET /api/auth/google/url with state
+    N-->>B: save state cookie, redirect to Google
+    B->>G: consent
+    G-->>B: redirect to /auth/google/callback with code and state
+    B->>N: callback
+    N->>N: check state against the cookie
+    N->>A: POST /api/auth/google with code
+    A->>G: exchange code, verify ID token
+    A-->>N: user + JWT
+    N-->>B: Set-Cookie tm_token, redirect to /browse
+    Note over B,A: Later requests
+    B->>N: open a protected page
+    N->>A: API call with Authorization Bearer JWT
+    A-->>N: data
+```
 
-_The diagram leaves out the `state` check and the `Secure` flag._
+_The diagram leaves out the `Secure` flag on the cookie (only set in production)._

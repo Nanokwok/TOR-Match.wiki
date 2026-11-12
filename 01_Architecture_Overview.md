@@ -42,13 +42,49 @@ We first tried Claude on Vertex AI but switched to Gemini because Vertex gives C
 
 ## 3. Architecture
 
-![System Container Overview](Image/01-system-container-overview.svg)
+```mermaid
+flowchart LR
+    User["Bidder / Admin"] --> Web["Next.js frontend<br/>(Server Actions as BFF)"]
+    Web -- "REST + Bearer JWT" --> API["Express API"]
+    API --> DB[("MongoDB Atlas")]
+    API -- "Google sign-in" --> Google["Google OAuth"]
+    API -- "emails" --> SMTP["SMTP server"]
+    CLI["npm run ingest<br/>(separate command)"] --> RSS["CGD e-GP RSS feed"]
+    CLI --> Gemini["Gemini on Vertex AI"]
+    CLI --> DB
+```
 
-![Backend and Domain Architecture](Image/01-backend-domain-architecture.svg)
+```mermaid
+flowchart TB
+    Routes["Routes + auth middleware"] --> Ctrl["Controllers<br/>(auth, tors, companies, workspace,<br/>notifications, drafts, admin)"]
+    Ctrl --> Qual["Qualification engine<br/>(pure function)"]
+    Ctrl --> Pub["Publish service"]
+    Ctrl --> DB[("MongoDB")]
+    Pub --> Notif["Match notification service"]
+    Sched["Schedulers<br/>(digest every 15 min, deadlines hourly)"] --> Notif
+    Notif --> DB
+    Notif --> Mail["Email service (SMTP)"]
+```
 
-![Ingestion and AI Pipeline](Image/01-ingestion-ai-pipeline.svg)
+```mermaid
+flowchart TD
+    A["Read RSS feed<br/>(only served 17:01-08:29 ICT)"] --> B["Group announcements by project"]
+    B --> C{"Title looks like software?<br/>(skipped by default if not)"}
+    C -- no --> X["Skip"]
+    C -- yes --> D{"New announcement type"}
+    D -- "Cancel / award<br/>D1, W0, W1, W2" --> E["Update status only"]
+    D -- "Tender / invitation<br/>B0, D0, D2" --> F["Download and unpack ZIP / PDF"]
+    F --> G["Gemini extracts the TOR<br/>(plus deadline and median price)"]
+    G --> H["Validate and clean up"]
+    H --> I["Save as TorDraft"]
+    I --> J{"Auto-approve on and<br/>confidence over threshold?"}
+    J -- no --> K["need-review: admin publishes"]
+    J -- yes --> L{"Has D0 or D2?"}
+    L -- yes --> M["Publish to tors and notify"]
+    L -- no --> N["Wait, auto-approved but unpublished"]
+```
 
-_The diagrams are simplified. The backend diagram leaves out the admin controllers, the schedulers and a few collections. The ingestion is run with `npm run ingest`, a separate command that reuses the backend code (the first diagram draws it as coming from the API server). The model name in the diagrams is only an example._
+_The diagrams are simplified. Ingestion is a separate command (`npm run ingest`) that reuses the backend code; it is not part of the API server._
 
 ---
 
