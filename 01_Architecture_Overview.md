@@ -56,11 +56,11 @@ _The diagrams are simplified. The backend diagram leaves out the admin controlle
 
 | Component | What it does |
 | :--- | :--- |
-| `scraper/egp-rss.ts` | Fetches and parses the RSS feed. The feed is only served 17:01–08:29 ICT and returns at most 20 items per day, so we query one day at a time. |
+| `scraper/egp-rss.ts` | Fetches and parses the RSS feed. The feed is only served 17:01–08:29 ICT and returns at most 20 items per day, so we query one day at a time. `npm run ingest` and `walk:feed` print a warning when run outside the window but carry on anyway. |
 | `scraper/announcement-plan.ts` | Decides what to do for each project. A project is only created from a B0 tender document. Cancel/award notices (D1, W0, W1, W2) only update the status, with no download and no model call. |
 | `scraper/software-filter.ts` | Free title check for software-looking projects. By default only those are ingested (`--all` turns this off). It can be wrong. |
 | `scraper/tor-documents.ts` | Downloads documents, unpacks ZIPs, ranks the PDFs (`doc_*` before `annoudoc_*`). Up to 15MB of PDFs are sent per request. |
-| `scraper/extract.ts` | Calls Gemini with the PDF and a JSON Schema (`temperature: 0`), validates the result with Zod, fixes Thai digits and qualification keys. |
+| `scraper/extract.ts` | Calls Gemini with the PDF and a JSON Schema (`temperature: 0`), validates the result with Zod, fixes Thai digits and qualification keys. A final check rejects documents totalling more than 20MB, but it never triggers in practice because `tor-documents.ts` has already trimmed the set to 15MB. |
 | `services/qualification.service.ts` | `matchCompanyToTor`, a pure function run on every request. `eligible` only uses automated criteria; self-check answers never change it. |
 | `services/tor-publish.service.ts` | Copies a draft into `tors` and raises match notifications. |
 | `services/match-notification`, `deadline-reminder`, `digest` | Notifications. Deadline reminders (hourly) and digests (every 15 minutes) run inside the API process. |
