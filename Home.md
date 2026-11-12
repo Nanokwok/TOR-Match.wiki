@@ -9,3 +9,6 @@
 4. [[API Contracts and Interfaces|04_API_Contracts_and_Interfaces]]
 5. [[Architectural Decision Records|05_Architectural_Decision_Records]]
 6. [[Maintenance and Sync Plan|06_Maintenance_and_Sync_Plan]]
+7. [[Getting Started|07_Getting_Started]]
+8. [[Running Ingestion|08_Running_Ingestion]]
+9. [[Glossary and TOR Lifecycle|09_Glossary_and_TOR_Lifecycle]]
