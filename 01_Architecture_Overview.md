@@ -42,6 +42,14 @@ We first tried Claude on Vertex AI but switched to Gemini because Vertex gives C
 
 ## 3. Architecture
 
+### 3.1 The big picture
+
+TOR-Match is made of three runtime pieces that share one MongoDB database: the Next.js web app, an Express API, and an ingestion command that we run separately.
+
+Users only see the web app. Its pages call the API from the server side (Server Actions and Server Components): Next.js reads the login cookie and attaches the JWT as a Bearer token, so the token stays in an HttpOnly cookie. The API reads and writes MongoDB, talks to Google for sign-in, and sends email through an SMTP server.
+
+The ingestion command is the odd one out. It is not part of the API server. We run it by hand or from a scheduler, and it reads the e-GP feed, calls Gemini and writes straight to MongoDB. The API never calls Gemini.
+
 ```mermaid
 flowchart LR
     User["Bidder / Admin"] --> Web["Next.js frontend<br/>(Server Actions as BFF)"]
@@ -54,6 +62,13 @@ flowchart LR
     CLI --> DB
 ```
 
+### 3.2 Inside the API
+
+The API has the usual layout: routes (with the auth middleware), then controllers, then Mongoose models. Two things are worth knowing.
+
+- **Qualification matching is a plain function.** Controllers call it every time they return a TOR, instead of reading a stored result, so a profile change shows up straight away.
+- **Everything that publishes a TOR goes through one publish service**, which also raises the match notifications. That way the admin's publish button and auto-approve notify in the same way. The digest and deadline-reminder schedulers run inside the API process and reuse the same notification and email code.
+
 ```mermaid
 flowchart TB
     Routes["Routes + auth middleware"] --> Ctrl["Controllers<br/>(auth, tors, companies, workspace,<br/>notifications, drafts, admin)"]
@@ -65,6 +80,10 @@ flowchart TB
     Notif --> DB
     Notif --> Mail["Email service (SMTP)"]
 ```
+
+### 3.3 How an announcement is processed
+
+This is the hardest part to follow from the code, so here is the path one announcement takes. The feed gives us announcements, not projects, so the first step is grouping them by project. After that the cheap checks come first and the paid Gemini call last: titles that don't look like software are skipped, and cancel/award notices only update the status. Tenders and invitations are downloaded, extracted, validated and saved as a draft, and then we decide whether it can be published straight away or needs an admin.
 
 ```mermaid
 flowchart TD
@@ -84,7 +103,7 @@ flowchart TD
     L -- no --> N["Wait, auto-approved but unpublished"]
 ```
 
-_The diagrams are simplified. Ingestion is a separate command (`npm run ingest`) that reuses the backend code; it is not part of the API server._
+_The diagrams are simplified. For the details of each step see page 02 (flows) and page 08 (running the ingestion)._
 
 ---
 
