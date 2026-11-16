@@ -3,7 +3,9 @@
 ### 1.1 The problem
 Public-sector procurement in Thailand (for example the Bangkok Metropolitan Administration) is announced through the CGD e-GP system. A tender's requirements are in a TOR (ขอบเขตของงาน), usually a long Thai PDF, often inside a ZIP with other attachments. A contractor has to read it to find out whether their company qualifies (registered capital, past contracts, ISO certificates and so on).
 
-TOR-Match tries to make that easier. This is our understanding of the problem; we have not measured how much time it saves.
+The information is also scattered. A project is announced several times (plan, draft tender, invitation, changes, winner), and each announcement holds different things: the qualifications are in the B0 tender document, but the closing date is only in the D0 invitation. These are separate files, often inside nested ZIPs, and the feed only links to the files, not to one page for the project. So a person has to find and piece them together by hand.
+
+TOR-Match tries to make that easier.
 
 ### 1.2 What the system does
 - Reads the CGD e-GP RSS feed and keeps a history of the announcements for each project.
