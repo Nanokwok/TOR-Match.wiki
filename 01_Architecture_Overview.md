@@ -120,23 +120,3 @@ _The diagrams are simplified. For the details of each step see page 02 (flows) a
 | `services/tor-publish.service.ts` | Copies a draft into `tors` and raises match notifications. |
 | `services/match-notification`, `deadline-reminder`, `digest` | Notifications. Deadline reminders (hourly) and digests (every 15 minutes) run inside the API process. |
 | `frontend/src/actions`, `server/services` | Server-side code that calls the API with the user's token. |
-
----
-
-## 5. Running it
-
-- **API:** `backend/src/index.ts` connects to MongoDB, serves `/api`, and starts the reminder and digest schedulers (turn off with `DEADLINE_REMINDERS_ENABLED=false` / `DIGESTS_ENABLED=false`).
-- **Ingestion:** `npm run ingest` by hand or from a scheduler. `backend/scripts/ingest-cron.ps1` is a Windows Task Scheduler wrapper. It passes no flags.
-- **Admin pages:** use a separate session cookie (`tm_admin_session`, 30 minutes of inactivity) next to the normal login. The backend still checks `role: "admin"`.
-- **Config:** see `backend/.env.example` and `frontend/.env.example`.
-
----
-
-## 6. Known limitations
-
-- `EXTRACTION_MODEL` defaults to `claude-opus-5` in `env.ts` and `.env.example`. It must be set to a Gemini model before extraction works.
-- Field locking is not finished. `tor-merge.ts` skips fields in `TorDraft.lockedFields`, but nothing adds fields to it when an admin edits a draft.
-- Several admin settings (`scraperEnabled`, `maintenanceMode`, ...) are stored but nothing in the backend reads them. Only the auto-approve settings and `supportEmail` have an effect.
-- Notification de-duplication checks `dedupeKey` before inserting; the index is not unique.
-- Parts of the frontend still use mock data.
-- `aiConfidence` is the model's own score, not a measured accuracy.

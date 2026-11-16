@@ -132,7 +132,7 @@ Both use the same fields (`torContentFields`). `TorDraft` adds review fields.
 | `announcements` | History of announcement links (type, url, date). The published copy keeps the last 20. |
 | `qualificationRequirements` | `{ id, key, requirement, torCriteria, autoCheckable, criteria }` |
 
-Draft-only fields: `reviewStatus` (`need-review`, `auto-approved`, `approved`), `aiConfidence` (0-100, the model's own score), `pdfUrl`, `invitationUrl`, `detailUrl`, `medianPriceSource`, `sourceJobId`, `publishedTorId`, and `lockedFields` (not used yet, see page 01).
+Draft-only fields: `reviewStatus` (`need-review`, `auto-approved`, `approved`), `aiConfidence` (0-100, the model's own score), `pdfUrl`, `invitationUrl`, `detailUrl`, `medianPriceSource`, `sourceJobId`, `publishedTorId`, and `lockedFields` (not used yet).
 
 ### 3.2 `QualificationSelfCheck`
 One document per company and TOR (unique index). `entries[]` holds `requirementId`, `key`, `answer`, `criteriaFingerprint`, `note`, `answeredAt`. The server computes the fingerprint; the client never sends it.
@@ -148,7 +148,7 @@ One card per user and TOR (unique index). It has `column` (`bookmark`, `todo`, `
 - `Company`: profile used for matching (capital, certificates, past projects, size, e-GP status, ...).
 - `Notification` / `NotificationSettings`: in-app alerts and per-user preferences.
 - `SystemSettings`: one document with the auto-approve settings and other admin values.
-- `ScrapeJob`: a log of extraction runs. Nothing reads it yet, and its failure message is not stored (see page 01).
+- `ScrapeJob`: a log of extraction runs. Nothing reads it yet, and its failure message is not stored.
 
 ---
 
