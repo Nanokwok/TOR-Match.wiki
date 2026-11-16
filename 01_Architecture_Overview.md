@@ -16,7 +16,7 @@ TOR-Match takes over that hunting, reading and checking: it collects the announc
 - Gives bidders a Kanban workspace to track tenders.
 - Sends in-app and email notifications (new matches, deadlines, daily/weekly digests).
 
-> **Status.** The backend is working and has tests for many parts. Parts of the frontend still use mock data: the dashboard, most of the admin overview (only the company counts come from the API), and the team members on the Kanban board. The admin settings page loads from the API and only falls back to built-in defaults if that call fails. The system has not been checked against real bid results.
+> **Status.** The backend works and has tests for many parts. The dashboard, most of the admin overview and the Kanban team members still use mock data. The system has not been checked against real bid results.
 
 ### 1.3 Non-goals
 - It does not submit bids to e-GP. It is an analysis and tracking tool.
