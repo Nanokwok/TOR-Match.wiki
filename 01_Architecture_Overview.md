@@ -4,7 +4,7 @@
 
 In Thailand, public-sector bodies such as the Bangkok Metropolitan Administration buy work through the CGD's e-GP system. The requirements, including who is allowed to bid, are in the TOR (ขอบเขตของงาน): a long Thai PDF, often inside a ZIP. Before bidding, a contractor has to read it and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on).
 
-The hard part is that a project does not come as one document. It is announced several times (plan, draft tender, invitation, changes, cancellation, winner), and each announcement holds different things: the qualifications are in the B0 tender document, but the closing date is only in the D0 invitation. The feed only links to files, so someone has to find the pieces, put them together and keep watching for changes.
+The hard part is that the information is scattered. A project does not come as one document: it is announced several times (plan, draft tender, invitation, changes, cancellation, winner), and each announcement holds different things. The qualifications are in the B0 tender document, but the closing date is only in the D0 invitation. The feed only links to files, so someone has to find the pieces, put them together and keep watching for changes.
 
 TOR-Match does that work: it collects each project's announcements, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
 
