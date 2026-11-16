@@ -2,11 +2,11 @@
 
 ### 1.1 The problem
 
-In Thailand, public-sector bodies such as the Bangkok Metropolitan Administration buy work through the CGD's e-GP system. The requirements, including who is allowed to bid, are in the TOR (ขอบเขตของงาน): a long Thai PDF, often inside a ZIP. Before bidding, a contractor has to read it and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on).
+Thai public-sector bodies such as the Bangkok Metropolitan Administration announce what they want to buy through the CGD's e-GP system. The requirements, including who is allowed to bid, are in the TOR (ขอบเขตของงาน), a long Thai PDF.
 
-The hard part is the volume. A lot of announcements are published online, and the feed carries every kind of government purchase, while only a small part of it is software work. Each TOR is also long, and a project is announced several times as it moves along (draft tender, invitation, changes, winner). A contractor ends up spending a lot of time opening documents and reading pages of Thai just to find out that most of them are not relevant or not a match, and still has to keep watching the ones that are for changes and deadlines.
+A lot of announcements are published online, and only a small part is software work. A contractor has to open them, read pages of Thai to find the requirements, and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on). That takes a lot of time, and much of it turns out to be irrelevant.
 
-TOR-Match does that work: it collects each project's announcements, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
+TOR-Match takes over that reading and checking: it collects the announcements, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
 
 ### 1.2 What the system does
 - Reads the CGD e-GP RSS feed and keeps a history of the announcements for each project.
