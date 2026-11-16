@@ -6,7 +6,7 @@ Thai public-sector bodies such as the Bangkok Metropolitan Administration announ
 
 The trouble is that there are a lot of announcements and they are spread across e-GP and the agencies' own websites. A project is also announced several times as it moves along (draft tender, invitation, changes, cancellation, winner), and only a small part of everything published is software work. A contractor has to hunt for the announcements, open the documents, read pages of Thai to find the requirements, and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on). That takes a lot of time, and much of it turns out to be irrelevant.
 
-TOR-Match takes over that hunting, reading and checking: it collects the announcements of each project, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
+TOR-Match takes over that hunting, reading and checking: it collects the announcements of each project, extracts the requirements, compares them with the company's profile and sends notifications.
 
 ### 1.2 What the system does
 - Reads the CGD e-GP RSS feed and keeps a history of the announcements for each project.
@@ -16,7 +16,7 @@ TOR-Match takes over that hunting, reading and checking: it collects the announc
 - Gives bidders a Kanban workspace to track tenders.
 - Sends in-app and email notifications (new matches, deadlines, daily/weekly digests).
 
-> **Status.** The backend is working and has tests for many parts. Some frontend pages (admin overview, dashboard, admin settings defaults) still use mock data. The system has not been checked against real bid results.
+> **Status.** The backend is working and has tests for many parts. Parts of the frontend still use mock data: the dashboard, most of the admin overview (only the company counts come from the API), and the team members on the Kanban board. The admin settings page loads from the API and only falls back to built-in defaults if that call fails. The system has not been checked against real bid results.
 
 ### 1.3 Non-goals
 - It does not submit bids to e-GP. It is an analysis and tracking tool.
