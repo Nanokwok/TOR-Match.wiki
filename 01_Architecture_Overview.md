@@ -1,11 +1,14 @@
 ## 1. Overview
 
 ### 1.1 The problem
-Public-sector procurement in Thailand (for example the Bangkok Metropolitan Administration) is announced through the CGD e-GP system. A tender's requirements are in a TOR (ขอบเขตของงาน), usually a long Thai PDF, often inside a ZIP with other attachments. A contractor has to read it to find out whether their company qualifies (registered capital, past contracts, ISO certificates and so on).
 
-The information is also scattered. A project is announced several times (plan, draft tender, invitation, changes, winner), and each announcement holds different things: the qualifications are in the B0 tender document, but the closing date is only in the D0 invitation. These are separate files, often inside nested ZIPs, and the feed only links to the files, not to one page for the project. So a person has to find and piece them together by hand.
+In Thailand, public-sector bodies such as the Bangkok Metropolitan Administration (BMA) buy work through the CGD's e-GP system. What a bidder has to deliver, and who is allowed to bid, is written in the TOR (ขอบเขตของงาน): usually a long Thai PDF, often inside a ZIP together with other attachments. Before spending time on a bid, a contractor has to read it and check whether their company qualifies: registered capital, past contracts, ISO certificates and so on.
 
-TOR-Match tries to make that easier.
+The hard part is that a project does not come as one document. It is announced several times as it moves along: a plan (P0), the median price (15), a draft tender (B0), the invitation to bid (D0), changes (D2), a cancellation (D1) or the winner (W0). Each announcement holds different things. The qualifications are in the B0 tender document, while the closing date is only in the D0 invitation, which just refers back to the tender for the requirements. The feed we read only links to the files, not to a page for the project, so these pieces are separate files that someone has to find and put together. The feed is also only served between 17:01 and 08:29 ICT and returns at most 20 items per day per query, which makes it awkward to check by hand.
+
+So a contractor has to find all the announcements of a project, open the right documents, pull out the requirements, compare them with their own company, and keep watching for changes, a cancellation or an approaching deadline. Missing one requirement could mean wasted effort on a bid.
+
+TOR-Match tries to take over that work. It collects the announcements of each project in one place, extracts the requirements from the documents, compares them with the company's profile, and notifies the bidder when something changes. This is our own reading of the problem; we have not measured how often requirements get missed or how much time the tool saves.
 
 ### 1.2 What the system does
 - Reads the CGD e-GP RSS feed and keeps a history of the announcements for each project.
