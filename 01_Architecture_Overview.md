@@ -2,11 +2,11 @@
 
 ### 1.1 The problem
 
-Thai public-sector bodies such as the Bangkok Metropolitan Administration announce what they want to buy through the CGD's e-GP system. The requirements, including who is allowed to bid, are in the TOR (ขอบเขตของงาน), a long Thai PDF.
+Thai public-sector bodies such as the Bangkok Metropolitan Administration announce what they want to buy through the CGD's e-GP system. The requirements, including who is allowed to bid, are in the TOR (ขอบเขตของงาน), a long Thai PDF, often inside a ZIP.
 
-A lot of announcements are published online, and only a small part is software work. A contractor has to open them, read pages of Thai to find the requirements, and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on). That takes a lot of time, and much of it turns out to be irrelevant.
+The trouble is that there are a lot of announcements and they are spread across e-GP and the agencies' own websites. A project is also announced several times as it moves along (draft tender, invitation, changes, cancellation, winner), and only a small part of everything published is software work. A contractor has to hunt for the announcements, open the documents, read pages of Thai to find the requirements, and check whether their company qualifies (registered capital, past contracts, ISO certificates and so on). That takes a lot of time, and much of it turns out to be irrelevant.
 
-TOR-Match takes over that reading and checking: it collects the announcements, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
+TOR-Match takes over that hunting, reading and checking: it collects the announcements of each project, extracts the requirements, compares them with the company's profile and sends notifications. This is our own reading of the problem; we have not measured how much time it saves.
 
 ### 1.2 What the system does
 - Reads the CGD e-GP RSS feed and keeps a history of the announcements for each project.
