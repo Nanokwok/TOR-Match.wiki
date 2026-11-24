@@ -80,6 +80,7 @@ Only `open` and `closing-soon` count as biddable (match notifications and the "o
 | BMA | Bangkok Metropolitan Administration, the agency whose announcements we read |
 | `announcementNo` | The project number (เลขที่โครงการ). It identifies a TOR in both `tordrafts` and `tors`. |
 | Median price (ราคากลาง) | The reference price published for a project |
+| `sourceUrl` | Where "ดูหน้าต้นฉบับ" sends the user: the agency's own page for the project when we could find it, otherwise the invitation or document link from the feed (ADR-007) |
 | `softwareRelated` | Whether the title looks like software work (a title heuristic, can be wrong) |
 | `aiConfidence` | The model's own confidence in an extraction, 0–100. It is a rough signal, not a measured accuracy. |
 | Auto-approve threshold | Admin setting at `/admin/settings` (50–100, default 90) |

@@ -15,8 +15,9 @@ TOR-Match takes over that hunting, reading and checking: it collects the announc
 - Checks each tender's qualification requirements against a company profile.
 - Gives bidders a Kanban workspace to track tenders.
 - Sends in-app and email notifications (new matches, deadlines, daily/weekly digests).
+- Publishes a privacy policy and PDPA notices, with the procedure for a deletion or access request (`/privacy`).
 
-> **Status.** The backend works and has tests for many parts. The dashboard, most of the admin overview and the Kanban team members still use mock data. The system has not been checked against real bid results.
+> **Status.** The backend works and has tests for many parts. Three places on the frontend still read mock data: the **dashboard**, the **team members** on a Kanban card, and the **admin subscriptions** page. Everything else, the admin overview included, reads the API. The system has not been checked against real bid results.
 
 ### 1.3 Non-goals
 - It does not submit bids to e-GP. It is an analysis and tracking tool.
@@ -35,6 +36,8 @@ TOR-Match takes over that hunting, reading and checking: it collects the announc
 | AI | `@google/genai` (Gemini on Vertex AI) | Reads PDFs directly, so no OCR step. Model name comes from `EXTRACTION_MODEL` |
 | Files / feed | `fflate`, `fast-xml-parser` | ZIP unpacking in memory, RSS parsing |
 | Auth | JWT, `bcryptjs`, `google-auth-library` | Email/password and Google sign-in |
+| Security | `helmet`, `express-rate-limit` | Response headers, and per-IP limits on `/api` and on login. See page 10 |
+| Security tooling | Semgrep, OWASP ZAP, gitleaks, `npm audit` | Run in CI, except ZAP which we run by hand |
 | Frontend | Next.js 16 (App Router), React 19 | Server Actions act as a backend-for-frontend |
 | UI | Tailwind CSS 4, Base UI, shadcn, `@dnd-kit` | Kanban drag and drop |
 | Email | Nodemailer | Optional; skipped when `SMTP_HOST` is empty |
@@ -69,17 +72,24 @@ flowchart LR
 
 ### 3.2 Inside the API
 
-The API has the usual layout: routes (with the auth middleware), then controllers, then Mongoose models. Two things are worth knowing.
+The API has the usual layout: a middleware chain, then routes (with the auth middleware), then controllers, then Mongoose models.
+
+Everything under `/api` passes through three things before a route sees it: Helmet sets the response headers, a rate limiter counts the request against the caller's IP, and a guard refuses any body or query whose keys look like MongoDB operators. Doing that once, ahead of the routes, means a controller that forgets to validate something still cannot be handed `{ "$ne": null }`. Page 10 has the details.
+
+Two more things are worth knowing.
 
 - **Qualification matching is a plain function.** Controllers call it every time they return a TOR, instead of reading a stored result, so a profile change shows up straight away.
 - **Everything that publishes a TOR goes through one publish service**, which also raises the match notifications. That way the admin's publish button and auto-approve notify in the same way. The digest and deadline-reminder schedulers run inside the API process and reuse the same notification and email code.
 
 ```mermaid
 flowchart TB
-    Routes["Routes + auth middleware"] --> Ctrl["Controllers<br/>(auth, tors, companies, workspace,<br/>notifications, drafts, admin)"]
+    MW["Helmet, rate limit,<br/>operator guard"] --> Routes["Routes + auth middleware"]
+    Routes --> Ctrl["Controllers<br/>(auth, tors, companies, workspace,<br/>notifications, drafts, admin)"]
     Ctrl --> Qual["Qualification engine<br/>(pure function)"]
     Ctrl --> Pub["Publish service"]
+    Ctrl --> Cache["TOR list cache<br/>(TOR_CACHE_TTL_MS)"]
     Ctrl --> DB[("MongoDB")]
+    Cache --> DB
     Pub --> Notif["Match notification service"]
     Sched["Schedulers<br/>(digest every 15 min, deadlines hourly)"] --> Notif
     Notif --> DB
@@ -120,8 +130,19 @@ _The diagrams are simplified. For the details of each step see page 02 (flows) a
 | `scraper/announcement-plan.ts` | Decides what to do for each project. A project is only created from a B0 tender document. Cancel/award notices (D1, W0, W1, W2) only update the status, with no download and no model call. |
 | `scraper/software-filter.ts` | Free title check for software-looking projects. By default only those are ingested (`--all` turns this off). It can be wrong. |
 | `scraper/tor-documents.ts` | Downloads documents, unpacks ZIPs, ranks the PDFs (`doc_*` before `annoudoc_*`). Up to 15MB of PDFs are sent per request. |
+| `scraper/url-guard.ts` | Decides whether a link from the feed may be fetched at all: http(s) only, a host on `SCRAPER_ALLOWED_HOSTS`, and no private or link-local address. Re-checked on every redirect. |
+| `scraper/retry.ts` | Retries a failed download or model call before giving up on an announcement. |
 | `scraper/extract.ts` | Calls Gemini with the PDF and a JSON Schema (`temperature: 0`), validates the result with Zod, fixes Thai digits and qualification keys. A final check rejects documents totalling more than 20MB, but it never triggers in practice because `tor-documents.ts` has already trimmed the set to 15MB. |
 | `services/qualification.service.ts` | `matchCompanyToTor`, a pure function run on every request. `eligible` only uses automated criteria; self-check answers never change it. |
+| `services/tor-extraction.service.ts` | One announcement end to end: download, extract, merge, save the draft. Records progress on a `ScrapeJob` as it goes. |
+| `services/tor-merge.ts` | Field-level precedence when a later announcement updates a project: only a tender document may change the qualifications, only an invitation may set the deadline, and an admin's `lockedFields` are never overwritten. |
+| `services/announcement-lifecycle.service.ts` | Applies a cancel or award notice: status only, no download and no model call. Keeps the last 20 announcement links. |
 | `services/tor-publish.service.ts` | Copies a draft into `tors` and raises match notifications. |
+| `services/tor-cache.service.ts` | Keeps the published TOR list in memory for `TOR_CACHE_TTL_MS` so a browse request does not reload the whole collection. Cleared whenever a TOR is written. |
+| `services/pwned-password.service.ts` | Checks a new password against Have I Been Pwned over the k-anonymity range API. See page 10. |
+| `services/password-reset.service.ts`, `password-change.service.ts` | The reset-by-email and change-password flows, including revoking the other sessions afterwards. |
+| `services/profile-notification.service.ts` | Alerts raised by a change to the company profile rather than by a new TOR. |
+| `middleware/` | `auth` (JWT, idle timeout, absolute session age, `tokenVersion`), `rate-limit`, `reject-operators`, `error`. |
+| `utils/security-logger.ts` | One place every security event goes through, so the format and the redaction rules are the same everywhere. |
 | `services/match-notification`, `deadline-reminder`, `digest` | Notifications. Deadline reminders (hourly) and digests (every 15 minutes) run inside the API process. |
 | `frontend/src/actions`, `server/services` | Server-side code that calls the API with the user's token. |

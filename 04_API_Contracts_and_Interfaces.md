@@ -2,8 +2,10 @@
 
 - **Base URL:** `/api` (the frontend uses `NEXT_PUBLIC_API_URL`, for example `http://localhost:4000/api`; the backend port defaults to 4000).
 - **Format:** JSON.
-- **Auth:** a JWT sent either in the HttpOnly cookie (`tm_token` by default, set by `AUTH_COOKIE_NAME`) or as `Authorization: Bearer <token>`. The cookie is checked first.
+- **Auth:** a JWT sent either in the HttpOnly cookie (`tm_token` by default, set by `AUTH_COOKIE_NAME`) or as `Authorization: Bearer <token>`. The cookie is checked first. In production the cookie name is served with a `__Host-` prefix; put the plain name in the environment variable.
 - **Errors:** `{ "error": "message" }`, plus `details` for validation errors. An unknown route gives 404 `Route not found: ...`; unexpected errors give 500.
+- **Rate limits:** every `/api` route is limited per client IP (`RATE_LIMIT_MAX_REQUESTS` in `RATE_LIMIT_WINDOW_MS`, by default 100 a minute), and `/api/auth/login` and the password endpoints have tighter limits of their own. Over the limit the answer is `429` in the usual error shape, with `RateLimit-*` and `Retry-After` headers. `GET /api/health` is never throttled.
+- **Rejected input:** any request whose body or query has a key starting with `$`, containing `.`, or equal to `__proto__` is refused with `400 "Invalid request: field names may not start with '$' or contain '.'"` before it reaches a route.
 - `GET /api/health` returns `{ "ok": true }`.
 
 ---
@@ -16,10 +18,16 @@
 | :--- | :--- | :--- | :--- |
 | `POST` | `/register` | `{ name, email, password }` (min 8 chars). Returns `201 { user, token }`, sets the cookie. `409` if the email exists. | Public |
 | `POST` | `/login` | `{ email, password }`. Returns `{ user, token }`, sets the cookie. | Public |
-| `POST` | `/logout` | Clears the cookie, `204`. | Public |
+| `POST` | `/logout` | Clears the cookie and bumps `tokenVersion`, so every token issued before now stops working. `204`. | Public |
+| `POST` | `/forgot-password` | `{ email }`. Always `200`, whether or not the address has an account. Max 5 per IP per 15 minutes. | Public |
+| `POST` | `/reset-password` | `{ token, password }`. `400` if the link is unknown or expired, or the password is breached. Max 10 per IP per 15 minutes. | Public |
+| `POST` | `/change-password` | `{ currentPassword, newPassword }`. Bumps `tokenVersion`, so the other sessions are signed out. Max 5 per IP per 15 minutes. | User |
+| `POST` | `/refresh` | Re-signs the token with a new idle window. Sets the cookie again and returns `{ token, user }` plus an `X-Refreshed-Token` header. Never extends the absolute session age. | User |
 | `GET` | `/google/url?state=...` | Returns `{ url }` for Google's consent page. The caller supplies `state`. | Public |
 | `POST` | `/google` | `{ code }`. Returns `{ user, token, created }`. | Public |
 | `GET` | `/me` | Current user. | User |
+
+`POST /register`, `/reset-password` and `/change-password` all refuse a password that appears in the Have I Been Pwned breach list (`400`, see page 10). `POST /login` allows 5 failed attempts per IP per 15 minutes; a successful login does not count against it.
 
 ### 2.2 TORs (`/api/tors`)
 
@@ -71,10 +79,13 @@ Paging is optional. Without `page` the whole filtered list comes back as `{ item
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/tor-drafts` | List drafts (`reviewStatus`, `department` filters), `{ items, total }`. | Admin |
 | `GET` | `/api/tor-drafts/:id` | One draft. | Admin |
+| `GET` | `/api/tor-drafts/:id/files` | The documents stored for the draft, for the review screen. | Admin |
+| `GET` | `/api/tor-drafts/:id/pdf?file=N` | Serves one of the draft's PDFs (`file` picks which, default 0) through the API, so the reviewer's browser never fetches the government site itself. | Admin |
 | `PUT` | `/api/tor-drafts/:id` | Save an admin's edits. | Admin |
 | `POST` | `/api/tor-drafts/:id/publish` | Publish to `tors` (needs title, department and a D0/D2 invitation). Returns `{ draft, tor }`. | Admin |
 | `GET`, `PUT` | `/api/admin/settings` | System settings. Only the auto-approve settings and `supportEmail` have an effect for now. | Admin |
 | `POST` | `/api/admin/settings/reset` | Back to the defaults. | Admin |
+| `GET` | `/api/admin/overview` | The admin dashboard in one call: `{ stats, activity, pipelineHealth, recentJobs }` — companies and drafts waiting, the recent review and company activity, the `ScrapeJob` success rate, and the last runs with their stage, status and error. | Admin |
 
 ---
 
@@ -124,3 +135,13 @@ Response:
 { "error": "Invalid input", "details": { "formErrors": [], "fieldErrors": { "password": ["Password must be at least 8 characters"] } } }
 ```
 Other examples: `401 "Authentication required"` or `"Invalid or expired session"`, `403 "Forbidden"`, `404 "TOR not found"`, `409 "An account with this email already exists"`.
+
+A throttled request:
+```json
+{ "error": "Too many requests. Please slow down and try again shortly.", "details": { "limit": 100, "retryAfterSeconds": 60 } }
+```
+
+A request carrying a MongoDB operator:
+```json
+{ "error": "Invalid request: field names may not start with '$' or contain '.'" }
+```

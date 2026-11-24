@@ -35,7 +35,9 @@ On PowerShell, quote the separator: `npm run ingest --workspace backend "--" --d
 3. If it is new, the tender PDF is downloaded and sent to Gemini. A project is only created from a B0 tender document.
 4. The result is saved as a draft (`tordrafts`). It is published to `/browse` automatically if auto-approve is on, its confidence is at or above the threshold, and the project has a D0/D2 invitation. Otherwise an admin reviews it at `/admin/tor-review`.
 
-If one announcement fails (broken PDF, model error), the run prints a warning and goes on to the next one.
+If one announcement fails (broken PDF, model error), the run prints a warning and goes on to the next one. Each announcement also leaves a `ScrapeJob` row behind, which is what the admin overview's pipeline-health panel reads.
+
+A link from the feed is only fetched if `url-guard.ts` allows it: http(s), a host on `SCRAPER_ALLOWED_HOSTS` (default `gprocurement.go.th,cgd.go.th,bangkok.go.th`, subdomains included), and a public address. If an agency ever publishes from another domain, add it there or every document on it will be refused. Downloads are then checked by their first bytes, so an HTML error page served with `200` is not handed to the model. See page 10.
 
 ## 4. Useful follow-up commands
 

@@ -1,5 +1,7 @@
 How to get the project running on your own machine.
 
+> `README.md` in the repository covers the same ground as a step-by-step install guide, including the production build and the troubleshooting table. This page is the shorter version plus the things that catch people out. If the two ever disagree, the README is the one kept next to the code.
+
 ## 1. What you need
 
 - Node.js (CI uses 22) and npm
@@ -49,7 +51,12 @@ NEXT_PUBLIC_API_URL=http://localhost:4000/api
 AUTH_COOKIE_NAME=tm_token
 ```
 
-`AUTH_COOKIE_NAME` must be the same as in the backend. The frontend stops with "Missing required environment variable" if either value is empty. `ADMIN_SESSION_SECRET` is optional in development.
+`AUTH_COOKIE_NAME` must be the same as in the backend, and it is the **plain** name: in production both sides add the `__Host-` prefix themselves. The frontend stops with "Missing required environment variable" if either value is empty.
+
+Two more, both optional in development:
+
+- `ADMIN_SESSION_SECRET` — required in production; without it the app refuses to sign or accept an admin session.
+- `USER_SESSION_SECRET` — signs the user session cookie. It falls back to `JWT_SECRET` and then to `ADMIN_SESSION_SECRET`, so in production one of the three has to be set.
 
 ## 5. Run
 

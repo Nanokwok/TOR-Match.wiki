@@ -15,6 +15,7 @@ erDiagram
     User ||--o{ Notification : "receives"
     User ||--o| NotificationSettings : "configures"
     User ||--o{ DigestRun : "locks scheduled email"
+    User ||--o{ PasswordResetToken : "requests"
 
     Company ||--o{ QualificationSelfCheck : "submits"
 
@@ -31,7 +32,15 @@ erDiagram
         string googleId
         string name
         string role
+        number tokenVersion
         ObjectId companyId FK
+    }
+
+    PasswordResetToken {
+        ObjectId id PK
+        ObjectId userId FK
+        string tokenHash UK
+        date expiresAt
     }
 
     Company {
@@ -49,6 +58,7 @@ erDiagram
         number budgetBaht
         string status
         string projectScale
+        string sourceUrl
         boolean softwareRelated
     }
 
@@ -127,6 +137,7 @@ Both use the same fields (`torContentFields`). `TorDraft` adds review fields.
 | `budgetBaht`, `financials` | Budget, median price, payment milestones |
 | `status` | `draft`, `open`, `closing-soon`, `closed`, `awarded`, `cancelled`, `changed`, `winner-cancelled`, `winner-revised`. Set from the announcement type and moved along when a deadline passes (`deadline-status.service.ts`). |
 | `deadline`, `announcementDate` | Stored as strings (`YYYY-MM-DDTHH:mm:ss+07:00`); can be empty |
+| `sourceUrl` | Where "ดูหน้าต้นฉบับ" sends the user: the agency's own project page when `bma-detail-link.ts` found one, otherwise the invitation or the document link from the feed. Can be empty. |
 | `softwareRelated` | Result of the title check, kept as a label |
 | `techTags`, `listTags` | Keywords |
 | `announcements` | History of announcement links (type, url, date). The published copy keeps the last 20. |
@@ -144,11 +155,12 @@ One row per user, kind (`daily`/`weekly`) and period (`daily:YYYY-MM-DD`). The u
 One card per user and TOR (unique index). It has `column` (`bookmark`, `todo`, `in-progress`, `done`), `priority`, `assigneeIds` and a `checklist`.
 
 ### 3.5 Others
-- `User`: email, optional password hash, `googleId`, `role`.
+- `User`: email, optional password hash, `googleId`, `role`, and `tokenVersion` — bumped on logout and on a password change so every token issued before it stops being accepted (page 10).
 - `Company`: profile used for matching (capital, certificates, past projects, size, e-GP status, ...).
 - `Notification` / `NotificationSettings`: in-app alerts and per-user preferences.
 - `SystemSettings`: one document with the auto-approve settings and other admin values.
-- `ScrapeJob`: a log of extraction runs. Nothing reads it yet, and its failure message is not stored.
+- `ScrapeJob`: a log of extraction runs — stage, status, attempts, pages and the source URL. `tor-extraction.service.ts` writes one per announcement, and the admin overview reads them for the pipeline-health panel (success / failure / running counts and the latest runs).
+- `PasswordResetToken`: a reset link that was emailed. Only a SHA-256 of the token is stored, so a copy of the database cannot be used to reset anyone's password. `expiresAt` is a TTL index, one hour after it was issued, and the service checks the time as well because the TTL sweep only runs about once a minute.
 
 ---
 
