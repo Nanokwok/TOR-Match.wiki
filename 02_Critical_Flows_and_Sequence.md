@@ -17,22 +17,23 @@ The result is saved as a `TorDraft`. If auto-approve is on and `aiConfidence` re
 
 ```mermaid
 sequenceDiagram
-    participant S as npm run ingest
+    participant B as Backend Service (Express / Cron)
     participant F as e-GP RSS feed
     participant G as Gemini
     participant DB as MongoDB
-    S->>F: fetch announcements
-    S->>S: group by project and plan an action
+
+    B->>F: fetch announcements
+    B->>B: group by project and plan an action
     alt cancel or award notice
-        S->>DB: update status
+        B->>DB: update status
     else tender or invitation
-        S->>F: download PDF / ZIP
-        S->>G: PDFs + JSON Schema
-        G-->>S: extracted TOR
-        S->>DB: upsert TorDraft
+        B->>F: download PDF / ZIP
+        B->>G: PDFs + JSON Schema
+        G-->>B: extracted TOR
+        B->>DB: upsert TorDraft
         opt auto-approved and has D0 or D2
-            S->>DB: publish to tors
-            S->>DB: create notifications
+            B->>DB: publish to tors
+            B->>DB: create notifications
         end
     end
 ```
