@@ -56,13 +56,15 @@ The ingestion command is the odd one out. It is not part of the API server. We r
 ```mermaid
 flowchart LR
     User["Bidder / Admin"] --> Web["Next.js frontend<br/>(Server Actions as BFF)"]
-    Web -- "REST + Bearer JWT" --> API["Express API"]
+    Web -- "REST + Bearer JWT" --> API["Express API<br/>(Backend Service & Ingest Cron/Worker)"]
+    
     API --> DB[("MongoDB Atlas")]
     API -- "Google sign-in" --> Google["Google OAuth"]
     API -- "emails" --> SMTP["SMTP server"]
-    CLI["npm run ingest<br/>(separate command)"] --> RSS["CGD e-GP RSS feed"]
-    CLI --> Gemini["Gemini on Vertex AI"]
-    CLI --> DB
+    
+    %% Backend handles ingestion directly
+    API -- "Fetch feeds" --> RSS["CGD e-GP RSS feed"]
+    API -- "Analyze & Extract" --> Gemini["Gemini on Vertex AI"]
 ```
 
 ### 3.2 Inside the API
